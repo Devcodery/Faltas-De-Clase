@@ -22,7 +22,7 @@ services:
     build: ./web
     restart: always
     ports:
-      - "127.0.0.1:5000:5000" # Vinculado a loopback para quedar detrás de Caddy/Nginx
+      - "192.168.1.4:5000:5000" # IP LAN del host: Caddy hace reverse_proxy a 192.168.1.4:5000 (no expuesto en el router)
     environment:
       - DATABASE_URL=postgresql://${DB_USER:?DB_USER es obligatorio}:${DB_PASS:?DB_PASS es obligatorio}@db:5432/asistencia_db
       - SECRET_KEY=${SECRET_KEY:?SECRET_KEY es obligatorio}

@@ -149,7 +149,7 @@ docker compose up -d --build
 ```
 
 🎉 **¡Listo!** La infraestructura de producción arranca con las siguientes garantías:
-* **🔒 Puertos en loopback y proxy inverso:** tanto PostgreSQL (`127.0.0.1:5433`) como la aplicación web (`127.0.0.1:5000`) escuchan únicamente en `localhost` para evitar acceso directo saltándose Caddy/Nginx y proteger las cabeceras de `ProxyFix`.
+* **🔒 Puertos en loopback y proxy inverso:** PostgreSQL (`127.0.0.1:5433`) escucha solo en `localhost`, y la aplicación web (`192.168.1.4:5000`) escucha solo en la IP LAN del host, que es donde Caddy hace `reverse_proxy`. No abras el puerto 5000 en el router: todo el tráfico público debe pasar por Caddy para proteger las cabeceras de `ProxyFix`.
 * **🛡️ Contenedor endurecido:** la imagen `python:3.12-slim` ejecuta el servicio bajo el usuario sin privilegios `appuser` y sin montaje de código editable en producción.
 * **⚙️ Inicialización sin condiciones de carrera:** el contenedor ejecuta `python init_db.py` de forma idempotente antes de lanzar los 4 workers de **Gunicorn**.
 * **👑 Administrador Inicial:** si la base de datos no contiene ningún administrador registrado y se han configurado tanto `ADMIN_EMAIL` como `ADMIN_PASSWORD`, `init_db.py` creará la cuenta inicial; si ya existe algún administrador o las credenciales están vacías, no se creará ni sobrescribirá ninguna cuenta.
