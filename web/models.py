@@ -1,8 +1,13 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
+
+
+def _utcnow_naive():
+    """Devuelve la fecha/hora UTC actual sin tzinfo para columnas DateTime naive."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 class User(db.Model):
     __tablename__ = 'users'
@@ -15,10 +20,10 @@ class User(db.Model):
     avatar_url = db.Column(db.String(255), nullable=True)
     rol = db.Column(db.String(20), default='usuario', nullable=False)  # 'admin' o 'usuario'
     acepto_terminos = db.Column(db.Boolean, default=True, nullable=False)
-    creado_en = db.Column(db.DateTime, default=datetime.utcnow)
+    creado_en = db.Column(db.DateTime, default=_utcnow_naive)
 
     # Relación 1-a-N con sus Estudios
-    estudios = db.relationship('Estudio', backref='usuario', lazy=True, cascade='all, delete-orphan')
+    estudios = db.relationship('Estudio', backref='usuario', lazy=True, order_by='Estudio.id.asc()', cascade='all, delete-orphan')
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -46,10 +51,10 @@ class Estudio(db.Model):
     duracion_anos = db.Column(db.Integer, default=2, nullable=False)  # Cuántos años dura
     porcentaje_calculo = db.Column(db.Float, default=25.0, nullable=False)  # % de faltas límite (25% por defecto)
     activo = db.Column(db.Boolean, default=True, nullable=False)
-    creado_en = db.Column(db.DateTime, default=datetime.utcnow)
+    creado_en = db.Column(db.DateTime, default=_utcnow_naive)
 
     # Relación 1-a-N con Asignaturas
-    asignaturas = db.relationship('Asignatura', backref='estudio', lazy=True, cascade='all, delete-orphan')
+    asignaturas = db.relationship('Asignatura', backref='estudio', lazy=True, order_by='Asignatura.id.asc()', cascade='all, delete-orphan')
 
     @property
     def total_horas_modulo(self):
@@ -84,7 +89,7 @@ class Asignatura(db.Model):
     @property
     def porcentaje_consumido(self):
         if not self.horas_limite or self.horas_limite <= 0:
-            return 0.0
+            return 100.0 if (self.horas_llevo or 0) > 0 else 0.0
         return min(100.0, round((self.horas_llevo / self.horas_limite) * 100.0, 1))
 
     @property

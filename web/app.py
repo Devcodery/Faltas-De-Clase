@@ -1,18 +1,53 @@
+import hmac
+import math
 import os
+import re
+import secrets
+import threading
 import time
-import gzip
-import requests
-from functools import wraps
+from collections import deque
 from datetime import datetime
-from flask import Flask, render_template, request, redirect, session, url_for, flash, jsonify, g, send_from_directory, Response
+from decimal import Decimal, ROUND_HALF_UP
+from functools import wraps
+from urllib.parse import urlparse
+
+import requests
 from dotenv import load_dotenv
-from models import db, User, Estudio, Asignatura
+from flask import (
+    Flask,
+    abort,
+    flash,
+    g,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    Response,
+    send_from_directory,
+    session,
+    url_for,
+)
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 from werkzeug.middleware.proxy_fix import ProxyFix
+
+from models import Asignatura, Estudio, User, db
 
 load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = os.getenv('SECRET_KEY', 'faltas-super-secret-key-change-in-prod-2026')
+
+secret_key = os.getenv('SECRET_KEY', '').strip()
+if not secret_key:
+    app_env = os.getenv('APP_ENV', '').strip().lower()
+    flask_env = os.getenv('FLASK_ENV', '').strip().lower()
+    require_secret = os.getenv('REQUIRE_SECRET_KEY', '').strip().lower() in ('1', 'true', 'yes')
+    if app_env == 'production' or flask_env == 'production' or require_secret:
+        raise RuntimeError('SECRET_KEY debe configurarse en producción.')
+    secret_key = secrets.token_hex(32)
+    app.logger.warning('SECRET_KEY no configurada; usando clave efímera solo para desarrollo/pruebas.')
+app.secret_key = secret_key
+
 # ProxyFix: Imprescindible cuando la app se ejecuta detrás de un Reverse Proxy (como Caddy o Nginx).
 # Por defecto, Flask y WSGI solo ven la conexión TCP directa (la IP local del intermediario: 192.168.1.4).
 # Con ProxyFix se le indica a Werkzeug cuántos niveles de proxies de confianza existen:
@@ -23,99 +58,319 @@ app.secret_key = os.getenv('SECRET_KEY', 'faltas-super-secret-key-change-in-prod
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
 # Configuración DB
-uri = os.getenv('DATABASE_URL')
+uri = os.getenv('DATABASE_URL', '').strip()
 if not uri:
-    # Fallback para local si no se usa Docker
-    uri = 'postgresql://admin:secreto123@localhost:5433/asistencia_db'
+    if os.getenv('FLASK_TESTING', '').strip().lower() in ('1', 'true', 'yes'):
+        uri = 'sqlite:///:memory:'
+    else:
+        raise RuntimeError('DATABASE_URL es obligatorio.')
 app.config['SQLALCHEMY_DATABASE_URI'] = uri
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
+engine_options = {'pool_pre_ping': True}
+if not uri.startswith('sqlite:'):
+    engine_options['pool_recycle'] = 1800
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = engine_options
+
+# Configuración segura de cookies de sesión y rate limiting
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = os.getenv('SESSION_COOKIE_SECURE', 'false').strip().lower() in ('true', '1', 'yes')
+app.config['RATELIMIT_ENABLED'] = os.getenv('RATELIMIT_ENABLED', 'true').strip().lower() in ('true', '1', 'yes')
+
 # Google OAuth Config
-GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
-GOOGLE_CLIENT_SECRET = os.getenv('GOOGLE_CLIENT_SECRET', '')
+GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '').strip()
+GOOGLE_CLIENT_SECRET = os.getenv('GOOGLE_CLIENT_SECRET', '').strip()
 
 # Google AdSense Config
 ADSENSE_CLIENT_ID = os.getenv('ADSENSE_CLIENT_ID', '').strip()
 ADSENSE_ENABLED = os.getenv('ADSENSE_ENABLED', 'true').strip().lower() in ('true', '1', 'yes')
 
+# Variables de Administrador desde .env
+ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', '')
+ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', '')
+ADMIN_NAME = os.getenv('ADMIN_NAME', 'Administrador Sistema')
+
+_EMAIL_REGEX = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+
 db.init_app(app)
 
 
-# --- DECORADORES DE SEGURIDAD ---
+# --- UTILIDADES DE SEGURIDAD, PARSEO Y RATE LIMITING ---
+
+class InMemoryRateLimiter:
+    """Limitador en memoria por ventana deslizante (thread-safe y acotado)."""
+
+    def __init__(self, max_keys=5000):
+        self._lock = threading.Lock()
+        self._max_keys = max_keys
+        self._buckets = {}
+
+    def is_limited(self, key, limit, window_seconds):
+        now = time.monotonic()
+        with self._lock:
+            if len(self._buckets) >= self._max_keys and key not in self._buckets:
+                self._purge_expired(now)
+                if len(self._buckets) >= self._max_keys:
+                    oldest_key = next(iter(self._buckets))
+                    del self._buckets[oldest_key]
+
+            timestamps, _ = self._buckets.get(key, (None, window_seconds))
+            if timestamps is None:
+                timestamps = deque()
+            self._buckets[key] = (timestamps, window_seconds)
+
+            cutoff = now - window_seconds
+            while timestamps and timestamps[0] <= cutoff:
+                timestamps.popleft()
+
+            if len(timestamps) >= limit:
+                return True
+
+            timestamps.append(now)
+            return False
+
+    def _purge_expired(self, now):
+        expired_keys = []
+        for k, (timestamps, window_seconds) in self._buckets.items():
+            cutoff = now - window_seconds
+            while timestamps and timestamps[0] <= cutoff:
+                timestamps.popleft()
+            if not timestamps:
+                expired_keys.append(k)
+        for k in expired_keys:
+            del self._buckets[k]
+
+
+_rate_limiter = InMemoryRateLimiter(max_keys=5000)
+
+
+def _is_rate_limited(route_key, limit, window_seconds):
+    """Comprueba si la IP actual excede el límite configurado para la ruta."""
+    if not app.config.get('RATELIMIT_ENABLED', True):
+        return False
+    client_ip = request.remote_addr or 'unknown'
+    return _rate_limiter.is_limited(f'{route_key}:{client_ip}', limit, window_seconds)
+
+
+def _rate_limit_response(template_name='login.html'):
+    """Devuelve respuesta HTTP 429 coherente para JSON o formulario HTML."""
+    if _wants_json_response() or request.is_json:
+        return jsonify({
+            'ok': False,
+            'status': 'error',
+            'error': 'Demasiados intentos. Espera unos minutos.',
+            'message': 'Demasiados intentos. Espera unos minutos.',
+        }), 429
+    flash('Demasiados intentos. Espera unos minutos antes de volver a intentarlo.', 'warning')
+    return render_template(template_name), 429
+
+
+def _sanitize_log(value):
+    """Sustituye caracteres de control y saltos de línea para evitar log injection."""
+    if value is None:
+        return ''
+    return ''.join(' ' if (ord(ch) < 32 or ord(ch) == 127) else ch for ch in str(value))
+
+
+def _get_safe_next_url(candidate):
+    """Valida que una redirección next sea una ruta relativa local segura."""
+    if not candidate or not isinstance(candidate, str):
+        return None
+    candidate = candidate.strip()
+    if not candidate.startswith('/') or candidate.startswith('//') or '\\' in candidate:
+        return None
+    parsed = urlparse(candidate)
+    if parsed.scheme != '' or parsed.netloc != '':
+        return None
+    return candidate
+
+
+def _is_truthy(val):
+    """Evalúa checkboxes o flags booleanos de formularios y JSON."""
+    if val is True:
+        return True
+    if isinstance(val, str):
+        return val.strip().lower() in ('1', 'true', 'on')
+    return False
+
+
+def _parse_int(raw, default=None):
+    """Convierte a entero devolviendo default ante valores nulos o inválidos."""
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_float(raw, default=None):
+    """Convierte a float finito devolviendo default ante valores nulos o inválidos."""
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(val):
+        return default
+    return val
+
+
+def _calc_horas_limite(horas_totales, porcentaje):
+    """Calcula el límite de horas usando Decimal y redondeo ROUND_HALF_UP a 1 decimal."""
+    limite = (
+        Decimal(str(horas_totales)) * Decimal(str(porcentaje)) / Decimal('100')
+    ).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
+    return float(limite)
+
+
+def _get_csrf_token():
+    """Obtiene o genera el token CSRF asociado a la sesión actual."""
+    token = session.get('_csrf_token')
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session['_csrf_token'] = token
+    return token
+
+
+def _wants_json_response():
+    """Indica si el cliente espera una respuesta JSON (petición AJAX/Fetch)."""
+    return (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in request.headers.get('Accept', '').lower()
+    )
+
+
+def _current_relative_url():
+    """Devuelve la URL relativa actual (path + query string) para redirecciones next seguras."""
+    return request.full_path if request.query_string else request.path
+
+
+# --- DECORADORES Y HOOKS DE SEGURIDAD ---
 
 def get_current_user():
     user_id = session.get('user_id')
     if not user_id:
         return None
-    return User.query.get(user_id)
+    return db.session.get(User, user_id)
+
 
 @app.before_request
 def load_logged_in_user():
+    if request.path.startswith('/static/') or request.path in ('/favicon.ico', '/ads.txt'):
+        g.user = None
+        return
     g.user = get_current_user()
 
+
+@app.before_request
+def protect_csrf():
+    if request.method not in ('POST', 'PUT', 'PATCH', 'DELETE'):
+        return None
+
+    token = request.form.get('csrf_token') or request.headers.get('X-CSRFToken')
+    session_token = session.get('_csrf_token')
+    if (
+        not isinstance(token, str)
+        or not isinstance(session_token, str)
+        or not token
+        or not session_token
+        or not hmac.compare_digest(token, session_token)
+    ):
+        if _wants_json_response() or request.is_json:
+            return jsonify({
+                'ok': False,
+                'status': 'error',
+                'error': 'Token CSRF inválido o expirado. Recarga la página.',
+                'message': 'Token CSRF inválido o expirado. Recarga la página.',
+            }), 400
+        flash('La sesión del formulario expiró o es inválida. Inténtalo de nuevo.', 'danger')
+        if request.endpoint == 'login':
+            return render_template('login.html'), 400
+        if request.endpoint == 'register':
+            return render_template('register.html'), 400
+        return render_template('index.html'), 400
+
+
 @app.after_request
-def compress_and_cache(response):
-    # Cabeceras de caché para archivos estáticos
-    if request.path.startswith('/static/') or request.path in ('/favicon.ico', '/ads.txt'):
-        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
-    
-    # Compresión gzip para respuestas de texto/html/json
-    accept_encoding = request.headers.get('Accept-Encoding', '')
-    if ('gzip' in accept_encoding.lower() and 
-        200 <= response.status_code < 300 and 
-        'Content-Encoding' not in response.headers and
-        response.mimetype in ('text/html', 'text/css', 'application/javascript', 'application/json', 'text/plain', 'image/svg+xml')):
-        
-        data = response.get_data()
-        if len(data) > 400:
-            response.direct_passthrough = False
-            compressed_data = gzip.compress(data)
-            response.set_data(compressed_data)
-            response.headers['Content-Encoding'] = 'gzip'
-            response.headers['Content-Length'] = len(compressed_data)
-            response.headers['Vary'] = 'Accept-Encoding'
+def add_cache_and_security_headers(response):
+    if request.path == '/ads.txt':
+        response.headers['Cache-Control'] = 'public, max-age=3600'
+    elif request.path.startswith('/static/') or request.path == '/favicon.ico':
+        response.headers['Cache-Control'] = 'public, max-age=86400'
+
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    response.headers['Permissions-Policy'] = 'geolocation=(), microphone=(), camera=()'
+    response.headers['Content-Security-Policy'] = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+    if request.is_secure:
+        response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
 
     return response
+
 
 def login_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if g.user is None:
+            if _wants_json_response():
+                return jsonify({'ok': False, 'error': 'Sesión expirada. Recarga la página e inicia sesión.'}), 401
             flash('Por favor inicia sesión para acceder a esta página.', 'warning')
-            return redirect(url_for('login', next=request.url))
+            return redirect(url_for('login', next=_current_relative_url()))
         return f(*args, **kwargs)
     return decorated_function
+
 
 def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if g.user is None:
+            if _wants_json_response():
+                return jsonify({'ok': False, 'error': 'Sesión expirada. Recarga la página e inicia sesión.'}), 401
             flash('Debes iniciar sesión con una cuenta de administrador.', 'warning')
-            return redirect(url_for('login', next=request.url))
+            return redirect(url_for('login', next=_current_relative_url()))
         if not g.user.is_admin:
+            if _wants_json_response():
+                return jsonify({'ok': False, 'error': 'Acceso denegado: Se requieren permisos de administrador.'}), 403
             flash('Acceso denegado: Se requieren permisos de administrador.', 'danger')
             return redirect(url_for('dashboard'))
         return f(*args, **kwargs)
     return decorated_function
 
+
+@app.template_filter('fmt_num')
+def fmt_num_filter(val):
+    """Formatea números eliminando decimales .0 innecesarios."""
+    if val is None or val == '':
+        return '0'
+    try:
+        formatted = f"{float(val):.1f}".rstrip('0').rstrip('.')
+    except (TypeError, ValueError):
+        return str(val)
+    if formatted in ('-0', ''):
+        return '0'
+    return formatted
+
+
 @app.context_processor
 def inject_global_context():
     return {
-        'current_user': g.user,
+        'current_user': getattr(g, 'user', None),
         'google_client_id': GOOGLE_CLIENT_ID,
         'adsense_client_id': ADSENSE_CLIENT_ID,
         'adsense_enabled': ADSENSE_ENABLED,
         'admin_email': ADMIN_EMAIL,
-        'current_year': datetime.now().year
+        'current_year': datetime.now().year,
+        'csrf_token': _get_csrf_token,
+        'legal_holder_name': os.getenv('LEGAL_HOLDER_NAME', '').strip() or '[Nombre del Titular]',
+        'legal_holder_nif': os.getenv('LEGAL_HOLDER_NIF', '').strip() or '[NIF/CIF]',
+        'legal_holder_address': os.getenv('LEGAL_HOLDER_ADDRESS', '').strip() or '[Dirección Fiscal]',
+        'legal_contact_email': os.getenv('LEGAL_CONTACT_EMAIL', '').strip() or '[correo@ejemplo.com]',
+        'legal_jurisdiction': os.getenv('LEGAL_JURISDICTION', '').strip() or '[Ciudad, España]',
     }
 
 
-# Variables de Administrador desde .env
-ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', 'admin@faltas.local')
-ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', 'admin123')
-ADMIN_NAME = os.getenv('ADMIN_NAME', 'Administrador Sistema')
-
 def init_db_and_admin_user():
+    """Crea las tablas e inicializa de forma idempotente el administrador si se configuró en entorno."""
     # Espera activa y reintentos para permitir que PostgreSQL y la red interna inicien
     max_retries = 10
     for attempt in range(1, max_retries + 1):
@@ -133,44 +388,45 @@ def init_db_and_admin_user():
         # Solo crear el administrador inicial si no existe NINGÚN administrador en la base de datos
         admin_exists = User.query.filter_by(rol='admin').first()
         if not admin_exists:
-            if ADMIN_EMAIL and ADMIN_PASSWORD:
-                email_clean = ADMIN_EMAIL.strip().lower()
+            email_raw = ADMIN_EMAIL if ADMIN_EMAIL else os.getenv('ADMIN_EMAIL', '')
+            password_raw = ADMIN_PASSWORD if ADMIN_PASSWORD else os.getenv('ADMIN_PASSWORD', '')
+            name_raw = ADMIN_NAME if ADMIN_NAME else os.getenv('ADMIN_NAME', 'Administrador Sistema')
+            email_clean = email_raw.strip().lower()
+
+            if email_clean and password_raw:
                 existing_user = User.query.filter_by(email=email_clean).first()
                 if existing_user:
                     existing_user.rol = 'admin'
-                    print(f"👑 Usuario existente promovido a administrador inicial: {existing_user.email}")
+                    print(f"👑 Usuario existente promovido a administrador inicial: {_sanitize_log(existing_user.email)}")
                 else:
                     admin = User(
                         email=email_clean,
-                        nombre=ADMIN_NAME.strip() if ADMIN_NAME else "Administrador",
+                        nombre=name_raw.strip() if name_raw and name_raw.strip() else 'Administrador',
                         rol='admin',
-                        acepto_terminos=True
+                        acepto_terminos=True,
                     )
-                    admin.set_password(ADMIN_PASSWORD)
+                    admin.set_password(password_raw)
                     db.session.add(admin)
-                    print(f"👑 Usuario Administrador inicial creado: {admin.email}")
+                    print(f"👑 Usuario Administrador inicial creado: {_sanitize_log(admin.email)}")
                 db.session.commit()
             else:
                 print("⚠️ No hay administradores registrados y no se definieron credenciales en variables de entorno.")
         else:
-            print(f"✔ Administrador existente detectado en la base de datos ({admin_exists.email}). No se crea admin local.")
+            print(f"✔ Administrador existente detectado en la base de datos ({_sanitize_log(admin_exists.email)}). No se crea admin local.")
     except Exception as err:
         db.session.rollback()
         admin_check = User.query.filter_by(rol='admin').first()
         if admin_check:
-            print(f"✔ Administrador verificado en la base de datos ({admin_check.email}).")
+            print(f"✔ Administrador verificado en la base de datos ({_sanitize_log(admin_check.email)}).")
         else:
             print(f"⚠️ Error al inicializar usuario administrador: {err}")
     finally:
         try:
             db.session.remove()
-            db.engine.dispose()
+            if not app.config.get('SQLALCHEMY_DATABASE_URI', '').startswith('sqlite:'):
+                db.engine.dispose()
         except Exception:
             pass
-
-# --- INICIALIZACIÓN AUTOMÁTICA AL ARRANCAR ---
-with app.app_context():
-    init_db_and_admin_user()
 
 
 # --- RUTAS DE NAVEGACIÓN Y AUTENTICACIÓN ---
@@ -201,39 +457,41 @@ def ads_txt():
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if g.user:
+        if g.user.is_admin:
+            return redirect(url_for('admin_dashboard'))
         return redirect(url_for('dashboard'))
 
     if request.method == 'POST':
-        # Verificación del checkbox obligatorio RGPD si se envió
-        terminos = request.form.get('acepto_terminos')
+        if _is_rate_limited('login', 10, 300):
+            return _rate_limit_response('login.html')
+
+        if not _is_truthy(request.form.get('acepto_terminos')):
+            flash('Debes aceptar los Términos de Uso y la Política de Privacidad para iniciar sesión.', 'warning')
+            return render_template('login.html'), 400
+
         email = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '')
 
-        # Compatibilidad con contraseña maestra antigua si se usa
-        app_password = os.getenv('APP_PASSWORD')
-        if app_password and password == app_password and not email:
-            # Login rápido con admin demo
-            admin_user = User.query.filter_by(rol='admin').first()
-            if admin_user:
-                session['user_id'] = admin_user.id
-                flash(f'¡Bienvenido de nuevo, {admin_user.nombre}!', 'success')
-                return redirect(url_for('admin_dashboard'))
-
         if not email or not password:
             flash('Por favor ingresa tu correo y contraseña.', 'danger')
-            return render_template('login.html')
+            return render_template('login.html'), 400
 
         user = User.query.filter_by(email=email).first()
         if user and user.check_password(password):
+            next_url = _get_safe_next_url(request.form.get('next') or request.args.get('next'))
+            session.clear()
+            _get_csrf_token()
             session['user_id'] = user.id
-            print(f"[AUTH LOGIN] Sesión iniciada: {user.email} desde IP: {request.remote_addr}")
+            print(f"[AUTH LOGIN] Sesión iniciada: {_sanitize_log(user.email)} desde IP: {_sanitize_log(request.remote_addr)}")
             flash(f'¡Bienvenido de nuevo, {user.nombre}!', 'success')
+            if next_url:
+                return redirect(next_url)
             if user.is_admin:
                 return redirect(url_for('admin_dashboard'))
             return redirect(url_for('dashboard'))
-        else:
-            print(f"[AUTH FAILED] Login fallido para '{email}' desde IP: {request.remote_addr}")
-            flash('Correo electrónico o contraseña incorrectos.', 'danger')
+
+        print(f"[AUTH FAILED] Login fallido para '{_sanitize_log(email)}' desde IP: {_sanitize_log(request.remote_addr)}")
+        flash('Correo electrónico o contraseña incorrectos.', 'danger')
 
     return render_template('login.html')
 
@@ -241,42 +499,66 @@ def login():
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     if g.user:
+        if g.user.is_admin:
+            return redirect(url_for('admin_dashboard'))
         return redirect(url_for('dashboard'))
 
     if request.method == 'POST':
+        if _is_rate_limited('register', 5, 600):
+            return _rate_limit_response('register.html')
+
         nombre = request.form.get('nombre', '').strip()
         email = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '')
         confirm_password = request.form.get('confirm_password', '')
         acepto_terminos = request.form.get('acepto_terminos')
 
-        if not acepto_terminos:
+        if not _is_truthy(acepto_terminos):
             flash('Debes aceptar los Términos y Condiciones y la Política de Privacidad para registrarte.', 'warning')
-            return render_template('register.html')
+            return render_template('register.html'), 400
 
         if not nombre or not email or not password:
             flash('Todos los campos son obligatorios.', 'danger')
-            return render_template('register.html')
+            return render_template('register.html'), 400
+
+        if len(nombre) > 100:
+            flash('El nombre no puede superar los 100 caracteres.', 'danger')
+            return render_template('register.html'), 400
+
+        if len(email) > 120 or not _EMAIL_REGEX.match(email):
+            flash('El formato del correo electrónico no es válido o supera los 120 caracteres.', 'danger')
+            return render_template('register.html'), 400
+
+        if len(password) < 8:
+            flash('La contraseña debe tener al menos 8 caracteres.', 'danger')
+            return render_template('register.html'), 400
 
         if password != confirm_password:
             flash('Las contraseñas no coinciden.', 'danger')
-            return render_template('register.html')
+            return render_template('register.html'), 400
 
         if User.query.filter_by(email=email).first():
             flash('Ya existe una cuenta registrada con este correo electrónico.', 'danger')
-            return render_template('register.html')
+            return render_template('register.html'), 400
 
         # Crear nuevo usuario
         nuevo_usuario = User(
             nombre=nombre,
             email=email,
             rol='usuario',
-            acepto_terminos=True
+            acepto_terminos=True,
         )
         nuevo_usuario.set_password(password)
         db.session.add(nuevo_usuario)
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash('Ya existe una cuenta registrada con este correo electrónico.', 'danger')
+            return render_template('register.html'), 400
 
+        session.clear()
+        _get_csrf_token()
         session['user_id'] = nuevo_usuario.id
         flash('¡Cuenta creada exitosamente! Ahora configura tu plan de estudios.', 'success')
         return redirect(url_for('setup_estudio'))
@@ -285,100 +567,187 @@ def register():
 
 
 def verify_google_token(token):
-    """
-    Verifica el token de Google ID (JWT) contra los servidores de autenticación de Google.
-    """
+    """Verifica el token de Google ID (JWT) contra los servidores de autenticación de Google."""
+    if not GOOGLE_CLIENT_ID or not token or not isinstance(token, str):
+        return None
     try:
-        resp = requests.get(f"https://oauth2.googleapis.com/tokeninfo?id_token={token}", timeout=10)
-        if resp.status_code == 200:
-            payload = resp.json()
-            # Si se configuró client_id, verificamos que coincida con el audience
-            if GOOGLE_CLIENT_ID and payload.get('aud') != GOOGLE_CLIENT_ID:
-                print(f"Audience mismatch: {payload.get('aud')} != {GOOGLE_CLIENT_ID}")
-                return None
-            return payload
-    except Exception as e:
-        print(f"Error verificando token de Google: {e}")
+        resp = requests.get(
+            'https://oauth2.googleapis.com/tokeninfo',
+            params={'id_token': token},
+            timeout=10,
+        )
+        if resp.status_code != 200:
+            return None
+        payload = resp.json()
+        if payload.get('aud') != GOOGLE_CLIENT_ID:
+            app.logger.warning('Google OAuth audience mismatch.')
+            return None
+        if payload.get('iss') not in ('accounts.google.com', 'https://accounts.google.com'):
+            app.logger.warning('Google OAuth issuer no válido.')
+            return None
+        if str(payload.get('email_verified', '')).lower() != 'true':
+            app.logger.warning('Google OAuth email no verificado.')
+            return None
+        if not payload.get('sub') or not payload.get('email'):
+            return None
+        return payload
+    except Exception as exc:
+        app.logger.warning('Error verificando token de Google: %s', _sanitize_log(exc))
     return None
 
 
 @app.route('/login/google', methods=['POST'])
 def login_google():
-    """
-    Endpoint para autenticación con Google Identity Services (OAuth 2.0).
-    Recibe el token de Google, verifica el payload y registra/inicia sesión.
-    """
-    data = request.get_json(silent=True) or request.form
-    google_token = data.get('credential')
-    google_email = data.get('email')
-    google_name = data.get('name')
-    google_sub = data.get('sub')
-    avatar_url = data.get('picture')
+    """Endpoint para autenticación con Google Identity Services (OAuth 2.0)."""
+    if _is_rate_limited('login_google', 10, 300):
+        return _rate_limit_response('login.html')
 
-    # Si recibimos el ID Token oficial de Google Identity Services
-    if google_token:
-        payload = verify_google_token(google_token)
-        if payload:
-            google_email = payload.get('email')
-            google_name = payload.get('name', google_name or 'Usuario Google')
-            google_sub = payload.get('sub')
-            avatar_url = payload.get('picture')
-        else:
-            if request.is_json:
-                return jsonify({'status': 'error', 'message': 'Token de Google no válido o expirado'}), 400
-            flash('El token de autenticación de Google no es válido.', 'danger')
-            return redirect(url_for('login'))
-
-    if not google_email:
-        if request.is_json:
-            return jsonify({'status': 'error', 'message': 'No se recibieron credenciales válidas de Google'}), 400
-        flash('No se recibieron credenciales válidas de Google.', 'danger')
+    if not GOOGLE_CLIENT_ID:
+        if _wants_json_response() or request.is_json:
+            return jsonify({'status': 'error', 'message': 'El acceso con Google no está configurado.'}), 503
+        flash('El acceso con Google no está configurado.', 'warning')
         return redirect(url_for('login'))
 
-    email_clean = google_email.strip().lower()
-    user = User.query.filter((User.email == email_clean) | (User.google_id == google_sub)).first()
-
-    if not user:
-        # Registrar nuevo usuario vía Google
-        user = User(
-            email=email_clean,
-            nombre=google_name or 'Usuario Google',
-            google_id=google_sub or f"gid_{email_clean}",
-            avatar_url=avatar_url,
-            rol='usuario',
-            acepto_terminos=True
-        )
-        db.session.add(user)
-        db.session.commit()
-        session['user_id'] = user.id
-        flash(f'¡Bienvenido a Control de Faltas, {user.nombre}! Configura tu plan de estudios a continuación.', 'success')
-        target_url = url_for('setup_estudio')
-    else:
-        # Actualizar datos si vinieron de Google
-        if google_sub and not user.google_id:
-            user.google_id = google_sub
-        if avatar_url and not user.avatar_url:
-            user.avatar_url = avatar_url
-        db.session.commit()
-        session['user_id'] = user.id
-        print(f"[AUTH GOOGLE] Sesión iniciada con Google: {user.email} desde IP: {request.remote_addr}")
-        flash(f'¡Bienvenido de nuevo, {user.nombre}!', 'success')
-        target_url = url_for('admin_dashboard') if user.is_admin else url_for('dashboard')
-
     if request.is_json:
-        return jsonify({'status': 'success', 'redirect': target_url})
+        json_data = request.get_json(silent=True)
+        data = json_data if isinstance(json_data, dict) else {}
+    else:
+        data = request.form
+
+    google_token = data.get('credential')
+    if not google_token or not isinstance(google_token, str):
+        if _wants_json_response() or request.is_json:
+            return jsonify({'status': 'error', 'message': 'No se recibieron credenciales válidas de Google'}), 400
+        flash('No se recibieron credenciales válidas de Google.', 'danger')
+        return render_template('login.html'), 400
+
+    if not _is_truthy(data.get('acepto_terminos')):
+        if _wants_json_response() or request.is_json:
+            return jsonify({'status': 'error', 'message': 'Debes aceptar los Términos de Uso y la Política de Privacidad.'}), 400
+        flash('Debes aceptar los Términos de Uso y la Política de Privacidad.', 'warning')
+        return render_template('login.html'), 400
+
+    payload = verify_google_token(google_token)
+    if not payload:
+        if _wants_json_response() or request.is_json:
+            return jsonify({'status': 'error', 'message': 'Token de Google no válido o expirado'}), 400
+        flash('El token de autenticación de Google no es válido.', 'danger')
+        return render_template('login.html'), 400
+
+    email_clean = payload.get('email', '').strip().lower()
+    google_sub = str(payload.get('sub', '')).strip()
+    google_name = (payload.get('name') or 'Usuario Google').strip()[:100] or 'Usuario Google'
+    avatar_url = payload.get('picture')
+    if avatar_url and len(str(avatar_url)) > 255:
+        avatar_url = None
+
+    if not email_clean or len(email_clean) > 120 or not google_sub:
+        if _wants_json_response() or request.is_json:
+            return jsonify({'status': 'error', 'message': 'Token de Google con perfil incompleto'}), 400
+        flash('El perfil devuelto por Google es inválido.', 'danger')
+        return render_template('login.html'), 400
+
+    user = User.query.filter_by(google_id=google_sub).first()
+    if not user:
+        user = User.query.filter_by(email=email_clean).first()
+
+    if user and user.google_id and user.google_id != google_sub:
+        if _wants_json_response() or request.is_json:
+            return jsonify({'status': 'error', 'message': 'La cuenta está vinculada a otro identificador de Google.'}), 400
+        flash('La cuenta está vinculada a otro identificador de Google.', 'danger')
+        return render_template('login.html'), 400
+
+    next_url = _get_safe_next_url(data.get('next') or request.args.get('next'))
+
+    try:
+        if not user:
+            user = User(
+                email=email_clean,
+                nombre=google_name,
+                google_id=google_sub,
+                avatar_url=avatar_url,
+                rol='usuario',
+                acepto_terminos=True,
+            )
+            db.session.add(user)
+            db.session.commit()
+            is_new_user = True
+        else:
+            if not user.google_id:
+                user.google_id = google_sub
+            if avatar_url and not user.avatar_url:
+                user.avatar_url = avatar_url
+            db.session.commit()
+            is_new_user = False
+    except IntegrityError:
+        db.session.rollback()
+        if _wants_json_response() or request.is_json:
+            return jsonify({'status': 'error', 'message': 'No se pudo completar el registro con Google. Inténtalo de nuevo.'}), 409
+        flash('No se pudo completar el acceso con Google. Inténtalo de nuevo.', 'danger')
+        return render_template('login.html'), 409
+
+    session.clear()
+    _get_csrf_token()
+    session['user_id'] = user.id
+
+    if is_new_user:
+        flash(f'¡Bienvenido a Control de Faltas, {user.nombre}! Configura tu plan de estudios a continuación.', 'success')
+        target_url = next_url or url_for('setup_estudio')
+    else:
+        print(f"[AUTH GOOGLE] Sesión iniciada con Google: {_sanitize_log(user.email)} desde IP: {_sanitize_log(request.remote_addr)}")
+        flash(f'¡Bienvenido de nuevo, {user.nombre}!', 'success')
+        target_url = next_url or (url_for('admin_dashboard') if user.is_admin else url_for('dashboard'))
+
+    if _wants_json_response() or request.is_json:
+        return jsonify({'status': 'success', 'redirect': target_url}), 200
     return redirect(target_url)
 
 
-@app.route('/logout')
+@app.route('/logout', methods=['POST'])
 def logout():
-    session.pop('user_id', None)
-    session.pop('logged_in', None)
+    session.clear()
     flash('Has cerrado sesión correctamente.', 'info')
     return redirect(url_for('login'))
 
 
+@app.route('/cuenta/eliminar', methods=['POST'])
+@login_required
+def eliminar_cuenta():
+    if g.user.is_admin and User.query.filter_by(rol='admin').count() <= 1:
+        flash('No puedes eliminar la única cuenta de administrador del sistema.', 'warning')
+        return redirect(url_for('admin_dashboard'))
+
+    user = g.user
+    db.session.delete(user)
+    db.session.commit()
+    session.clear()
+    flash('Tu cuenta y todos tus datos han sido eliminados permanentemente.', 'info')
+    return redirect(url_for('index'))
+
+
 # --- RUTAS DE ESTUDIOS Y ASIGNATURAS (USUARIO) ---
+
+def _calcular_estadisticas_estudio(asignaturas):
+    """Calcula los totales globales de un estudio a partir de sus asignaturas."""
+    total_asignaturas = len(asignaturas)
+    total_faltas = sum(a.horas_llevo for a in asignaturas)
+    total_limite = round(sum(a.horas_limite for a in asignaturas), 1)
+    porcentaje_global = round((total_faltas / total_limite * 100), 1) if total_limite > 0 else 0
+    return total_asignaturas, total_faltas, total_limite, porcentaje_global
+
+
+def _validar_datos_asignatura(nombre, curso, max_curso, horas_totales, pct):
+    """Valida los campos comunes de alta y edición de asignaturas."""
+    if not nombre or len(nombre) > 120:
+        return 'El nombre de la asignatura es obligatorio y no puede superar los 120 caracteres.'
+    if curso is None or curso < 1 or curso > max_curso:
+        return f'El curso debe estar entre 1 y {max_curso}.'
+    if horas_totales is None or horas_totales < 1 or horas_totales > 5000:
+        return 'Las horas totales deben ser un número entero entre 1 y 5000.'
+    if pct is None or pct <= 0 or pct > 100:
+        return 'El porcentaje de cálculo debe ser mayor que 0 y como máximo 100.'
+    return None
+
 
 @app.route('/dashboard')
 @login_required
@@ -388,18 +757,17 @@ def dashboard():
         flash('Primero debes configurar lo que estás estudiando.', 'info')
         return redirect(url_for('setup_estudio'))
 
+    asignaturas = Asignatura.query.filter_by(estudio_id=estudio.id).order_by(Asignatura.id.asc()).all()
+
     # Agrupar asignaturas por año/curso
     asignaturas_por_curso = {}
     for curso_num in range(1, estudio.duracion_anos + 1):
         asignaturas_por_curso[curso_num] = [
-            a for a in estudio.asignaturas if a.curso == curso_num
+            a for a in asignaturas if a.curso == curso_num
         ]
 
     # Estadísticas generales del estudio
-    total_asignaturas = len(estudio.asignaturas)
-    total_faltas = estudio.total_horas_llevo
-    total_limite = estudio.total_horas_limite
-    porcentaje_global = round((total_faltas / total_limite * 100), 1) if total_limite > 0 else 0
+    total_asignaturas, total_faltas, total_limite, porcentaje_global = _calcular_estadisticas_estudio(asignaturas)
 
     return render_template(
         'dashboard.html',
@@ -408,7 +776,7 @@ def dashboard():
         total_asignaturas=total_asignaturas,
         total_faltas=total_faltas,
         total_limite=total_limite,
-        porcentaje_global=porcentaje_global
+        porcentaje_global=porcentaje_global,
     )
 
 
@@ -419,22 +787,33 @@ def setup_estudio():
 
     if request.method == 'POST':
         nombre = request.form.get('nombre', '').strip()
-        duracion_anos = int(request.form.get('duracion_anos', 2))
-        porcentaje_calculo = float(request.form.get('porcentaje_calculo', 25.0))
+        duracion_anos = _parse_int(request.form.get('duracion_anos'))
+        porcentaje_calculo = _parse_float(request.form.get('porcentaje_calculo'))
 
-        if not nombre:
-            flash('Por favor indica qué estás estudiando.', 'danger')
-            return render_template('setup_study.html', estudio=estudio)
+        if not nombre or len(nombre) > 150:
+            flash('Por favor indica qué estás estudiando (máximo 150 caracteres).', 'danger')
+            return render_template('setup_study.html', estudio=estudio), 400
 
-        if duracion_anos < 1 or duracion_anos > 10:
+        if duracion_anos is None or duracion_anos < 1 or duracion_anos > 10:
             flash('La duración debe ser entre 1 y 10 años.', 'warning')
-            return render_template('setup_study.html', estudio=estudio)
+            return render_template('setup_study.html', estudio=estudio), 400
 
-        if porcentaje_calculo <= 0 or porcentaje_calculo > 100:
+        if porcentaje_calculo is None or porcentaje_calculo < 1 or porcentaje_calculo > 100:
             flash('El porcentaje de cálculo debe estar entre 1% y 100%.', 'warning')
-            return render_template('setup_study.html', estudio=estudio)
+            return render_template('setup_study.html', estudio=estudio), 400
 
         if estudio:
+            asig_superior = Asignatura.query.filter(
+                Asignatura.estudio_id == estudio.id,
+                Asignatura.curso > duracion_anos,
+            ).first()
+            if asig_superior:
+                flash(
+                    f'No puedes reducir la duración a {duracion_anos} años mientras existan asignaturas en cursos superiores (por ejemplo, "{asig_superior.nombre}" en {asig_superior.curso}º). Mueve o elimina esas asignaturas antes.',
+                    'warning',
+                )
+                return render_template('setup_study.html', estudio=estudio), 400
+
             estudio.nombre = nombre
             estudio.duracion_anos = duracion_anos
             estudio.porcentaje_calculo = porcentaje_calculo
@@ -445,7 +824,7 @@ def setup_estudio():
                 nombre=nombre,
                 duracion_anos=duracion_anos,
                 porcentaje_calculo=porcentaje_calculo,
-                activo=True
+                activo=True,
             )
             db.session.add(estudio)
             flash('¡Estudio configurado! Ahora añade tus asignaturas.', 'success')
@@ -465,16 +844,17 @@ def nueva_asignatura():
         return redirect(url_for('setup_estudio'))
 
     nombre = request.form.get('nombre', '').strip()
-    curso = int(request.form.get('curso', 1))
-    horas_totales = int(request.form.get('horas_totales', 0))
-    porcentaje = request.form.get('porcentaje_calculo')
+    curso = _parse_int(request.form.get('curso', 1))
+    horas_totales = _parse_int(request.form.get('horas_totales'))
+    raw_pct = request.form.get('porcentaje_calculo', '').strip()
+    pct = estudio.porcentaje_calculo if not raw_pct else _parse_float(raw_pct)
 
-    if not nombre or horas_totales <= 0:
-        flash('Nombre y horas totales válidas son obligatorios.', 'danger')
+    error_msg = _validar_datos_asignatura(nombre, curso, estudio.duracion_anos, horas_totales, pct)
+    if error_msg:
+        flash(error_msg, 'danger')
         return redirect(url_for('dashboard'))
 
-    pct = float(porcentaje) if porcentaje else estudio.porcentaje_calculo
-    horas_limite = int(horas_totales * (pct / 100.0))
+    horas_limite = _calc_horas_limite(horas_totales, pct)
 
     asig = Asignatura(
         estudio_id=estudio.id,
@@ -483,7 +863,7 @@ def nueva_asignatura():
         horas_totales=horas_totales,
         porcentaje_calculo=pct,
         horas_limite=horas_limite,
-        horas_llevo=0
+        horas_llevo=0,
     )
     db.session.add(asig)
     db.session.commit()
@@ -495,24 +875,29 @@ def nueva_asignatura():
 @app.route('/asignaturas/editar/<int:id>', methods=['POST'])
 @login_required
 def editar_asignatura(id):
-    asig = Asignatura.query.get_or_404(id)
+    asig = db.get_or_404(Asignatura, id)
     if asig.estudio.user_id != g.user.id and not g.user.is_admin:
         flash('No tienes permiso para modificar esta asignatura.', 'danger')
         return redirect(url_for('dashboard'))
 
     nombre = request.form.get('nombre', '').strip()
-    curso = int(request.form.get('curso', asig.curso))
-    horas_totales = int(request.form.get('horas_totales', asig.horas_totales))
-    porcentaje = float(request.form.get('porcentaje_calculo', asig.porcentaje_calculo))
+    curso = _parse_int(request.form.get('curso', asig.curso))
+    horas_totales = _parse_int(request.form.get('horas_totales', asig.horas_totales))
+    raw_pct = request.form.get('porcentaje_calculo', '').strip()
+    pct = asig.porcentaje_calculo if not raw_pct else _parse_float(raw_pct)
 
-    if nombre and horas_totales > 0:
-        asig.nombre = nombre
-        asig.curso = curso
-        asig.horas_totales = horas_totales
-        asig.porcentaje_calculo = porcentaje
-        asig.horas_limite = int(horas_totales * (porcentaje / 100.0))
-        db.session.commit()
-        flash(f'Asignatura "{nombre}" actualizada correctamente.', 'success')
+    error_msg = _validar_datos_asignatura(nombre, curso, asig.estudio.duracion_anos, horas_totales, pct)
+    if error_msg:
+        flash(error_msg, 'danger')
+        return redirect(url_for('dashboard'))
+
+    asig.nombre = nombre
+    asig.curso = curso
+    asig.horas_totales = horas_totales
+    asig.porcentaje_calculo = pct
+    asig.horas_limite = _calc_horas_limite(horas_totales, pct)
+    db.session.commit()
+    flash(f'Asignatura "{nombre}" actualizada correctamente.', 'success')
 
     return redirect(url_for('dashboard'))
 
@@ -520,7 +905,7 @@ def editar_asignatura(id):
 @app.route('/asignaturas/eliminar/<int:id>', methods=['POST'])
 @login_required
 def eliminar_asignatura(id):
-    asig = Asignatura.query.get_or_404(id)
+    asig = db.get_or_404(Asignatura, id)
     if asig.estudio.user_id != g.user.id and not g.user.is_admin:
         flash('No tienes permiso para eliminar esta asignatura.', 'danger')
         return redirect(url_for('dashboard'))
@@ -531,32 +916,93 @@ def eliminar_asignatura(id):
     return redirect(url_for('dashboard'))
 
 
-@app.route('/sumar/<int:id>', methods=['GET', 'POST'])
+def _actualizar_contador_asignatura(asig_id, delta):
+    """Incrementa o decrementa de forma atómica las faltas de una asignatura y devuelve JSON o redirect."""
+    asig = db.session.get(Asignatura, asig_id)
+    if asig is None:
+        if _wants_json_response():
+            return jsonify({'ok': False, 'error': 'Asignatura no encontrada.'}), 404
+        abort(404)
+
+    if asig.estudio.user_id != g.user.id and not g.user.is_admin:
+        if _wants_json_response():
+            return jsonify({'ok': False, 'error': 'Acción no permitida.'}), 403
+        flash('Acción no permitida.', 'danger')
+        return redirect(url_for('dashboard'))
+
+    target_asig_id = asig.id
+    estudio_id = asig.estudio_id
+
+    if delta > 0:
+        Asignatura.query.filter(Asignatura.id == target_asig_id).update(
+            {Asignatura.horas_llevo: Asignatura.horas_llevo + delta},
+            synchronize_session=False,
+        )
+    elif delta < 0:
+        Asignatura.query.filter(Asignatura.id == target_asig_id).update(
+            {
+                Asignatura.horas_llevo: db.case(
+                    (Asignatura.horas_llevo + delta > 0, Asignatura.horas_llevo + delta),
+                    else_=0,
+                )
+            },
+            synchronize_session=False,
+        )
+
+    db.session.commit()
+    db.session.expire_all()
+
+    if not _wants_json_response():
+        return redirect(url_for('dashboard'))
+
+    # Re-consultar en orden determinista por ID para evitar caché obsoleta tras el commit
+    asignaturas = (
+        Asignatura.query.filter_by(estudio_id=estudio_id)
+        .order_by(Asignatura.id.asc())
+        .all()
+    )
+    asig_actualizada = next((a for a in asignaturas if a.id == target_asig_id), None)
+    if asig_actualizada is None:
+        return jsonify({'ok': False, 'error': 'Asignatura no encontrada.'}), 404
+
+    asignaturas_curso = [a for a in asignaturas if a.curso == asig_actualizada.curso]
+    total_asignaturas, total_faltas, total_limite, porcentaje_global = _calcular_estadisticas_estudio(asignaturas)
+
+    return jsonify({
+        'ok': True,
+        'asignatura': {
+            'id': asig_actualizada.id,
+            'curso': asig_actualizada.curso,
+            'horas_llevo': asig_actualizada.horas_llevo,
+            'horas_limite': asig_actualizada.horas_limite,
+            'horas_restantes': asig_actualizada.horas_restantes,
+            'porcentaje_consumido': asig_actualizada.porcentaje_consumido,
+            'estado_riesgo': asig_actualizada.estado_riesgo,
+        },
+        'curso': {
+            'numero': asig_actualizada.curso,
+            'total_asignaturas': len(asignaturas_curso),
+            'total_faltas': sum(a.horas_llevo for a in asignaturas_curso),
+        },
+        'global': {
+            'total_asignaturas': total_asignaturas,
+            'total_faltas': total_faltas,
+            'total_limite': total_limite,
+            'porcentaje_global': porcentaje_global,
+        },
+    }), 200
+
+
+@app.route('/sumar/<int:id>', methods=['POST'])
 @login_required
 def sumar(id):
-    asig = Asignatura.query.get_or_404(id)
-    if asig.estudio.user_id != g.user.id and not g.user.is_admin:
-        flash('Acción no permitida.', 'danger')
-        return redirect(url_for('dashboard'))
-
-    asig.horas_llevo += 1
-    db.session.commit()
-    return redirect(url_for('dashboard'))
+    return _actualizar_contador_asignatura(id, 1)
 
 
-@app.route('/restar/<int:id>', methods=['GET', 'POST'])
+@app.route('/restar/<int:id>', methods=['POST'])
 @login_required
 def restar(id):
-    asig = Asignatura.query.get_or_404(id)
-    if asig.estudio.user_id != g.user.id and not g.user.is_admin:
-        flash('Acción no permitida.', 'danger')
-        return redirect(url_for('dashboard'))
-
-    if asig.horas_llevo > 0:
-        asig.horas_llevo -= 1
-        db.session.commit()
-
-    return redirect(url_for('dashboard'))
+    return _actualizar_contador_asignatura(id, -1)
 
 
 # --- PANEL DE ADMINISTRACIÓN ---
@@ -564,11 +1010,17 @@ def restar(id):
 @app.route('/admin')
 @admin_required
 def admin_dashboard():
-    usuarios = User.query.order_by(User.creado_en.desc()).all()
+    usuarios = (
+        User.query.options(selectinload(User.estudios).selectinload(Estudio.asignaturas))
+        .order_by(User.creado_en.desc())
+        .all()
+    )
     total_usuarios = len(usuarios)
     total_estudios = Estudio.query.count()
     total_asignaturas = Asignatura.query.count()
-    total_faltas_registradas = sum(a.horas_llevo for a in Asignatura.query.all())
+    total_faltas_registradas = db.session.query(
+        db.func.coalesce(db.func.sum(Asignatura.horas_llevo), 0)
+    ).scalar()
 
     return render_template(
         'admin/dashboard.html',
@@ -576,21 +1028,25 @@ def admin_dashboard():
         total_usuarios=total_usuarios,
         total_estudios=total_estudios,
         total_asignaturas=total_asignaturas,
-        total_faltas_registradas=total_faltas_registradas
+        total_faltas_registradas=total_faltas_registradas,
     )
 
 
 @app.route('/admin/usuario/<int:user_id>')
 @admin_required
 def admin_user_detail(user_id):
-    usuario = User.query.get_or_404(user_id)
+    usuario = (
+        User.query.options(selectinload(User.estudios).selectinload(Estudio.asignaturas))
+        .filter_by(id=user_id)
+        .first_or_404()
+    )
     return render_template('admin/user_detail.html', target_user=usuario)
 
 
 @app.route('/admin/usuario/<int:user_id>/toggle-rol', methods=['POST'])
 @admin_required
 def admin_toggle_rol(user_id):
-    usuario = User.query.get_or_404(user_id)
+    usuario = db.get_or_404(User, user_id)
     if usuario.id == g.user.id:
         flash('No puedes cambiar tu propio rol de administrador.', 'warning')
         return redirect(url_for('admin_dashboard'))
@@ -604,7 +1060,7 @@ def admin_toggle_rol(user_id):
 @app.route('/admin/usuario/<int:user_id>/eliminar', methods=['POST'])
 @admin_required
 def admin_eliminar_usuario(user_id):
-    usuario = User.query.get_or_404(user_id)
+    usuario = db.get_or_404(User, user_id)
     if usuario.id == g.user.id:
         flash('No puedes eliminar tu propia cuenta de administrador.', 'danger')
         return redirect(url_for('admin_dashboard'))
@@ -638,6 +1094,9 @@ def politica_cookies():
 
 
 if __name__ == '__main__':
+    with app.app_context():
+        init_db_and_admin_user()
+
     port = int(os.getenv('PORT', 5000))
     # Si se ejecuta directamente con Python, intentamos usar un servidor WSGI de producción (Gunicorn)
     try:
