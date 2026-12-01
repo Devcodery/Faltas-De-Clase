@@ -4,42 +4,48 @@ services:
     image: postgres:15
     restart: always
     environment:
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASS}
+      POSTGRES_USER: ${DB_USER:?DB_USER es obligatorio}
+      POSTGRES_PASSWORD: ${DB_PASS:?DB_PASS es obligatorio}
       POSTGRES_DB: asistencia_db
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5433:5432" # Opcional: solo si quieres conectarte desde DBeaver en tu PC
+      - "127.0.0.1:5433:5432" # Vinculado a loopback: solo accesible desde el host (DBeaver, etc.)
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-admin} -d asistencia_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:?DB_USER es obligatorio} -d asistencia_db"]
       interval: 3s
       timeout: 5s
       retries: 5
 
-  # Contenedor de tu Web + Scraper
+  # Contenedor de la aplicación Web (Flask + Gunicorn)
   web:
     build: ./web
     restart: always
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000" # Vinculado a loopback para quedar detrás de Caddy/Nginx
     environment:
-      - DATABASE_URL=postgresql://${DB_USER}:${DB_PASS}@db:5432/asistencia_db
-      - SECRET_KEY=${SECRET_KEY}
-      - ADMIN_EMAIL=${ADMIN_EMAIL}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
-      - ADMIN_NAME=${ADMIN_NAME}
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
-      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
-      - ADSENSE_CLIENT_ID=${ADSENSE_CLIENT_ID}
-      - ADSENSE_ENABLED=${ADSENSE_ENABLED}
+      - DATABASE_URL=postgresql://${DB_USER:?DB_USER es obligatorio}:${DB_PASS:?DB_PASS es obligatorio}@db:5432/asistencia_db
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY es obligatorio}
+      - APP_ENV=${APP_ENV:-production}
+      - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-false}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - ADMIN_NAME=${ADMIN_NAME:-Administrador Sistema}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - ADSENSE_CLIENT_ID=${ADSENSE_CLIENT_ID:-}
+      - ADSENSE_ENABLED=${ADSENSE_ENABLED:-true}
+      - LEGAL_HOLDER_NAME=${LEGAL_HOLDER_NAME:-}
+      - LEGAL_HOLDER_NIF=${LEGAL_HOLDER_NIF:-}
+      - LEGAL_HOLDER_ADDRESS=${LEGAL_HOLDER_ADDRESS:-}
+      - LEGAL_CONTACT_EMAIL=${LEGAL_CONTACT_EMAIL:-}
+      - LEGAL_JURISDICTION=${LEGAL_JURISDICTION:-}
       - PYTHONUNBUFFERED=1
     depends_on:
       db:
         condition: service_healthy
-    volumes:
-      - ./web:/app  # Para que si cambias código, se actualice sin reconstruir
+    # Producción no monta el código del host sobre el contenedor;
+    # para desarrollo local con recarga en vivo, utiliza un archivo docker-compose.override.yml.
 
 volumes:
   postgres_data:
-
