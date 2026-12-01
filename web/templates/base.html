@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Control de Faltas es la herramienta online diseñada para que los estudiantes de DAM puedan gestionar sus horarios, llevar un registro del porcentaje de ausencias por asignatura y calcular si superan el 25% permitido.">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="description" content="Control de Faltas es la herramienta online diseñada para que estudiantes de FP, universidad y ciclos formativos gestionen sus asignaturas, lleven el registro de ausencias y controlen el porcentaje límite de faltas permitido.">
     <meta name="theme-color" content="#182848">
     <meta name="robots" content="index, follow">
 
@@ -20,23 +21,18 @@
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
 
     <!-- Bootstrap 5 -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
     
     <!-- Google Fonts con font-display swap -->
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     
-    <!-- Font Awesome 6 (Carga asíncrona no bloqueante) -->
-    <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></noscript>
+    <!-- Font Awesome 6 -->
+    <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer"></noscript>
 
     <!-- Google Site Verification -->
     <meta name="google-site-verification" content="bYUWTfLl0pYxxU1FZ5lBULKWPgMx1jHGKY8hl3GqLwY" />
-
-    {% if adsense_enabled and adsense_client_id %}
-    <!-- Google AdSense SDK -->
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_client_id }}" crossorigin="anonymous"></script>
-    {% endif %}
 
     <style>
         :root {
@@ -107,6 +103,10 @@
             color: #4b5563 !important;
         }
 
+        .text-warning-dark {
+            color: #92400e !important;
+        }
+
         /* Footer */
         .app-footer {
             background-color: #0f172a;
@@ -117,7 +117,12 @@
             font-size: 0.9rem;
         }
 
-        .app-footer a {
+        .app-footer .text-secondary {
+            color: #cbd5e1 !important;
+        }
+
+        .app-footer a,
+        .app-footer .btn-footer-link {
             color: #f1f5f9;
             text-decoration: none;
             transition: color 0.2s;
@@ -125,9 +130,14 @@
             align-items: center;
             padding: 8px 4px;
             min-height: 44px;
+            font-size: inherit;
+            font-weight: inherit;
+            background: transparent;
+            border: 0;
         }
 
-        .app-footer a:hover {
+        .app-footer a:hover,
+        .app-footer .btn-footer-link:hover {
             color: #38bdf8;
             text-decoration: underline;
         }
@@ -152,7 +162,7 @@
     </style>
     {% block extra_css %}{% endblock %}
 </head>
-<body>
+<body{% if adsense_enabled and adsense_client_id %} data-adsense-client="{{ adsense_client_id }}"{% endif %}>
 
     <!-- NAVBAR -->
     <nav class="navbar navbar-expand-lg navbar-dark {% if current_user and current_user.is_admin %}navbar-admin{% else %}navbar-custom{% endif %} p-3">
@@ -171,44 +181,54 @@
             </button>
 
             <div class="collapse navbar-collapse" id="navbarMain">
-                <ul class="navbar-nav ms-auto align-items-center gap-2">
+                <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
                     {% if current_user %}
                         {% if current_user.is_admin %}
                             <li class="nav-item">
                                 <a class="nav-link text-white fw-semibold" href="{{ url_for('admin_dashboard') }}">
-                                    <i class="fas fa-shield-alt me-1"></i> Panel Admin
+                                    <i class="fas fa-shield-alt me-1" aria-hidden="true"></i> Panel Admin
                                 </a>
                             </li>
                         {% endif %}
                         <li class="nav-item">
                             <a class="nav-link text-white" href="{{ url_for('dashboard') }}">
-                                <i class="fas fa-chart-pie me-1"></i> Mis Faltas
+                                <i class="fas fa-chart-pie me-1" aria-hidden="true"></i> Mis Faltas
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link text-white" href="{{ url_for('setup_estudio') }}">
-                                <i class="fas fa-cog me-1"></i> Configurar Estudio
+                                <i class="fas fa-cog me-1" aria-hidden="true"></i> Configurar Estudio
                             </a>
                         </li>
                         <li class="nav-item dropdown ms-lg-2">
-                            <a class="nav-link dropdown-toggle text-white d-flex align-items-center" href="#" role="button" data-bs-toggle="dropdown">
-                                <i class="fas fa-user-circle fs-5 me-1"></i> {{ current_user.nombre.split(' ')[0] }}
+                            {% set user_name_parts = (current_user.nombre or '').strip().split() %}
+                            <a class="nav-link dropdown-toggle text-white d-flex align-items-center" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="fas fa-user-circle fs-5 me-1" aria-hidden="true"></i> {{ user_name_parts[0] if user_name_parts else current_user.email }}
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end shadow">
                                 <li><h6 class="dropdown-header">{{ current_user.email }}</h6></li>
                                 <li><span class="dropdown-item-text small text-muted">Rol: <strong>{{ current_user.rol|capitalize }}</strong></span></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
-                                    <a class="dropdown-item text-danger" href="{{ url_for('logout') }}">
-                                        <i class="fas fa-sign-out-alt me-2"></i> Cerrar Sesión
-                                    </a>
+                                    <form method="post" action="{{ url_for('logout') }}" class="m-0">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="dropdown-item text-danger">
+                                            <i class="fas fa-sign-out-alt me-2" aria-hidden="true"></i> Cerrar Sesión
+                                        </button>
+                                    </form>
+                                </li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#modalEliminarCuenta">
+                                        <i class="fas fa-user-times me-2" aria-hidden="true"></i> Eliminar mi cuenta
+                                    </button>
                                 </li>
                             </ul>
                         </li>
                     {% else %}
                         <li class="nav-item">
                             <a class="nav-link text-white" href="{{ url_for('login') }}">
-                                <i class="fas fa-sign-in-alt me-1"></i> Iniciar Sesión
+                                <i class="fas fa-sign-in-alt me-1" aria-hidden="true"></i> Iniciar Sesión
                             </a>
                         </li>
                         <li class="nav-item">
@@ -229,9 +249,9 @@
                 {% if messages %}
                     {% for category, message in messages %}
                         <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm rounded-3" role="alert">
-                            <i class="fas {% if category == 'success' %}fa-check-circle{% elif category == 'danger' %}fa-exclamation-triangle{% elif category == 'warning' %}fa-exclamation-circle{% else %}fa-info-circle{% endif %} me-2"></i>
+                            <i class="fas {% if category == 'success' %}fa-check-circle{% elif category == 'danger' %}fa-exclamation-triangle{% elif category == 'warning' %}fa-exclamation-circle{% else %}fa-info-circle{% endif %} me-2" aria-hidden="true"></i>
                             {{ message }}
-                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar aviso"></button>
                         </div>
                     {% endfor %}
                 {% endif %}
@@ -247,7 +267,7 @@
             <div class="row align-items-center gy-3">
                 <div class="col-md-5 text-center text-md-start">
                     <p class="mb-0 fw-semibold text-light">
-                        <i class="fas fa-graduation-cap text-info me-1"></i> Control de Faltas
+                        <i class="fas fa-graduation-cap text-info me-1" aria-hidden="true"></i> Control de Faltas
                     </p>
                     <p class="mb-0 small text-secondary">
                         &copy; {{ current_year }} Todos los derechos reservados. Adaptado al RGPD y LSSI-CE.
@@ -256,16 +276,21 @@
                 <div class="col-md-7 text-center text-md-end">
                     <ul class="list-inline mb-0 small">
                         <li class="list-inline-item me-3">
-                            <a href="{{ url_for('aviso_legal') }}"><i class="fas fa-file-contract me-1"></i> Aviso Legal</a>
+                            <a href="{{ url_for('aviso_legal') }}"><i class="fas fa-file-contract me-1" aria-hidden="true"></i> Aviso Legal</a>
                         </li>
                         <li class="list-inline-item me-3">
-                            <a href="{{ url_for('politica_privacidad') }}"><i class="fas fa-user-shield me-1"></i> Política de Privacidad</a>
+                            <a href="{{ url_for('politica_privacidad') }}"><i class="fas fa-user-shield me-1" aria-hidden="true"></i> Política de Privacidad</a>
                         </li>
                         <li class="list-inline-item me-3">
-                            <a href="{{ url_for('terminos_condiciones') }}"><i class="fas fa-balance-scale me-1"></i> Términos de Uso</a>
+                            <a href="{{ url_for('terminos_condiciones') }}"><i class="fas fa-balance-scale me-1" aria-hidden="true"></i> Términos de Uso</a>
+                        </li>
+                        <li class="list-inline-item me-3">
+                            <a href="{{ url_for('politica_cookies') }}"><i class="fas fa-cookie-bite me-1" aria-hidden="true"></i> Cookies</a>
                         </li>
                         <li class="list-inline-item">
-                            <a href="{{ url_for('politica_cookies') }}"><i class="fas fa-cookie-bite me-1"></i> Cookies</a>
+                            <button type="button" id="btnConfigureCookies" class="btn-footer-link">
+                                <i class="fas fa-sliders-h me-1" aria-hidden="true"></i> Configurar cookies
+                            </button>
                         </li>
                     </ul>
                 </div>
@@ -273,8 +298,210 @@
         </div>
     </footer>
 
+    {% if current_user %}
+    <!-- MODAL CONFIRMAR ELIMINACIÓN DE CUENTA -->
+    <div class="modal fade" id="modalEliminarCuenta" tabindex="-1" aria-labelledby="modalEliminarCuentaLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold" id="modalEliminarCuentaLabel">
+                        <i class="fas fa-exclamation-triangle me-2" aria-hidden="true"></i> Eliminar mi cuenta
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <form method="post" action="{{ url_for('eliminar_cuenta') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="modal-body p-4">
+                        <p class="mb-2 fw-semibold text-dark">
+                            ¿Estás seguro de que deseas eliminar tu cuenta de forma permanente?
+                        </p>
+                        <p class="mb-0 small text-muted">
+                            Esta acción es <strong>irreversible</strong>. Se borrarán de forma definitiva tu cuenta (<strong>{{ current_user.email }}</strong>), tus planes de estudio, asignaturas y todo tu historial de faltas.
+                        </p>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold">
+                            <i class="fas fa-trash-alt me-1" aria-hidden="true"></i> Sí, eliminar mi cuenta
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- BANNER DE CONSENTIMIENTO DE COOKIES -->
+    <div id="cookieConsentBanner" class="position-fixed bottom-0 start-0 end-0 bg-dark text-light border-top border-secondary shadow-lg p-3 p-md-4 d-none" role="dialog" aria-label="Preferencias de cookies" style="z-index: 1080;">
+        <div class="container">
+            <div class="row align-items-center gy-3">
+                <div class="col-lg-8">
+                    <p class="mb-1 fw-semibold text-white">
+                        <i class="fas fa-cookie-bite text-warning me-2" aria-hidden="true"></i> Preferencias de cookies
+                    </p>
+                    <p class="mb-0 small text-light">
+                        Utilizamos cookies técnicas necesarias para tu sesión y, solo si las aceptas, cookies de Google AdSense para mostrar publicidad. Puedes revisar o cambiar tu preferencia en la <a href="{{ url_for('politica_cookies') }}" class="text-info text-decoration-underline">Política de Cookies</a> o desde «Configurar cookies».
+                    </p>
+                </div>
+                <div class="col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
+                    <button type="button" id="btnCookieTechnical" class="btn btn-outline-light btn-sm rounded-pill px-3 py-2">
+                        Solo técnicas
+                    </button>
+                    <button type="button" id="btnCookieAcceptAll" class="btn btn-primary btn-sm rounded-pill px-3 py-2 fw-semibold">
+                        Aceptar todas
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Bootstrap JS Bundle -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
+
+    <script>
+        function getCsrfToken() {
+            const meta = document.querySelector('meta[name="csrf-token"]');
+            return meta ? (meta.getAttribute('content') || '') : '';
+        }
+
+        (function () {
+            const CONSENT_KEY = 'cookies_consent';
+            const CONSENT_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+
+            function readConsent() {
+                try {
+                    const raw = localStorage.getItem(CONSENT_KEY);
+                    if (!raw) return null;
+                    if (raw === 'all' || raw === 'technical') {
+                        return raw;
+                    }
+                    const parsed = JSON.parse(raw);
+                    if (
+                        parsed &&
+                        (parsed.choice === 'all' || parsed.choice === 'technical') &&
+                        typeof parsed.expiresAt === 'number' &&
+                        parsed.expiresAt > Date.now()
+                    ) {
+                        return parsed.choice;
+                    }
+                    localStorage.removeItem(CONSENT_KEY);
+                } catch (_) {
+                    return null;
+                }
+                return null;
+            }
+
+            function saveConsent(choice) {
+                try {
+                    localStorage.setItem(CONSENT_KEY, JSON.stringify({
+                        choice: choice,
+                        timestamp: Date.now(),
+                        expiresAt: Date.now() + CONSENT_TTL_MS
+                    }));
+                } catch (_) {
+                    // Ignorar si localStorage no está disponible
+                }
+            }
+
+            function getAdsenseClientId() {
+                if (!document.body) return '';
+                return (document.body.getAttribute('data-adsense-client') || '').trim();
+            }
+
+            function hideAdBlocks() {
+                const blocks = document.querySelectorAll('[data-ad-consent-block]');
+                blocks.forEach(function (block) {
+                    block.classList.add('d-none');
+                });
+            }
+
+            function enableAdSense() {
+                const clientId = getAdsenseClientId();
+                if (!clientId) return;
+
+                const blocks = document.querySelectorAll('[data-ad-consent-block]');
+                blocks.forEach(function (block) {
+                    block.classList.remove('d-none');
+                });
+
+                if (!document.querySelector('script[data-adsense-sdk="true"]')) {
+                    const sdkScript = document.createElement('script');
+                    sdkScript.async = true;
+                    sdkScript.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(clientId);
+                    sdkScript.crossOrigin = 'anonymous';
+                    sdkScript.setAttribute('data-adsense-sdk', 'true');
+                    document.head.appendChild(sdkScript);
+                }
+
+                const adUnits = document.querySelectorAll('ins.adsbygoogle');
+                adUnits.forEach(function (ins) {
+                    if (ins.dataset.adInitialized === 'true' || ins.getAttribute('data-adsbygoogle-status')) {
+                        return;
+                    }
+                    ins.dataset.adInitialized = 'true';
+                    try {
+                        (window.adsbygoogle = window.adsbygoogle || []).push({});
+                    } catch (_) {
+                        // Ignorar errores de inicialización si hay bloqueador
+                    }
+                });
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                const banner = document.getElementById('cookieConsentBanner');
+                const btnAcceptAll = document.getElementById('btnCookieAcceptAll');
+                const btnTechnical = document.getElementById('btnCookieTechnical');
+                const btnConfigure = document.getElementById('btnConfigureCookies');
+
+                function showBanner(focusBanner) {
+                    if (!banner) return;
+                    banner.classList.remove('d-none');
+                    if (focusBanner && btnAcceptAll) {
+                        btnAcceptAll.focus();
+                    }
+                }
+
+                function hideBanner() {
+                    if (!banner) return;
+                    banner.classList.add('d-none');
+                }
+
+                const savedChoice = readConsent();
+                if (savedChoice === 'all') {
+                    hideBanner();
+                    enableAdSense();
+                } else if (savedChoice === 'technical') {
+                    hideBanner();
+                    hideAdBlocks();
+                } else {
+                    hideAdBlocks();
+                    showBanner(false);
+                }
+
+                if (btnAcceptAll) {
+                    btnAcceptAll.addEventListener('click', function () {
+                        saveConsent('all');
+                        hideBanner();
+                        enableAdSense();
+                    });
+                }
+
+                if (btnTechnical) {
+                    btnTechnical.addEventListener('click', function () {
+                        saveConsent('technical');
+                        hideBanner();
+                        hideAdBlocks();
+                    });
+                }
+
+                if (btnConfigure) {
+                    btnConfigure.addEventListener('click', function () {
+                        showBanner(true);
+                    });
+                }
+            });
+        })();
+    </script>
 
     {% block extra_js %}{% endblock %}
 </body>

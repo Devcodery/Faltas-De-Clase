@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/ad_unit.html" import render_ad %}
+{% from "components/ad_unit.html" import render_ad with context %}
 
 {% block title %}Dashboard | {{ estudio.nombre }}{% endblock %}
 
@@ -15,8 +15,8 @@
     }
 
     .btn-action-counter {
-        width: 34px;
-        height: 34px;
+        width: 40px;
+        height: 40px;
         padding: 0;
         display: inline-flex;
         align-items: center;
@@ -25,13 +25,14 @@
         font-weight: bold;
         transition: transform 0.15s ease, background-color 0.2s;
     }
+    @media (pointer: coarse) {
+        .btn-action-counter {
+            width: 44px;
+            height: 44px;
+        }
+    }
     .btn-action-counter:hover {
         transform: scale(1.1);
-    }
-
-    .course-tab-header {
-        border-bottom: 2px solid #e9ecef;
-        margin-bottom: 20px;
     }
 
     .table-custom-row {
@@ -61,20 +62,20 @@
         <div>
             <div class="d-flex align-items-center gap-2 mb-1">
                 <span class="badge bg-light text-dark px-3 py-1 rounded-pill fw-semibold">
-                    <i class="fas fa-layer-group text-primary me-1"></i> {{ estudio.duracion_anos }} {% if estudio.duracion_anos == 1 %}Año{% else %}Años{% endif %}
+                    <i class="fas fa-layer-group text-primary me-1" aria-hidden="true"></i> {{ estudio.duracion_anos }} {% if estudio.duracion_anos == 1 %}Año{% else %}Años{% endif %}
                 </span>
                 <span class="badge bg-info text-dark px-3 py-1 rounded-pill fw-semibold">
-                    <i class="fas fa-percentage me-1"></i> {{ estudio.porcentaje_calculo }}% Límite
+                    <i class="fas fa-percentage me-1" aria-hidden="true"></i> {{ estudio.porcentaje_calculo|fmt_num }}% Límite
                 </span>
             </div>
-            <h2 class="fw-bold mb-0 text-white">{{ estudio.nombre }}</h2>
+            <h1 class="h2 fw-bold mb-0 text-white">{{ estudio.nombre }}</h1>
         </div>
         <div class="d-flex gap-2">
             <button type="button" class="btn btn-light rounded-pill px-3 shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalNuevaAsignatura">
-                <i class="fas fa-plus-circle text-primary me-1"></i> Añadir Módulo
+                <i class="fas fa-plus-circle text-primary me-1" aria-hidden="true"></i> Añadir Módulo
             </button>
-            <a href="{{ url_for('setup_estudio') }}" class="btn btn-outline-light rounded-pill px-3 shadow-sm" title="Editar plan">
-                <i class="fas fa-edit"></i>
+            <a href="{{ url_for('setup_estudio') }}" class="btn btn-outline-light rounded-pill px-3 shadow-sm" title="Editar plan" aria-label="Editar plan de estudios">
+                <i class="fas fa-edit" aria-hidden="true"></i>
             </a>
         </div>
     </div>
@@ -85,11 +86,11 @@
             <div class="card card-stat p-3">
                 <div class="d-flex align-items-center">
                     <div class="bg-primary bg-opacity-10 text-primary p-3 rounded-circle me-3">
-                        <i class="fas fa-book fa-lg"></i>
+                        <i class="fas fa-book fa-lg" aria-hidden="true"></i>
                     </div>
                     <div>
                         <span class="text-muted small text-uppercase fw-bold">Módulos</span>
-                        <h3 class="fw-bold mb-0">{{ total_asignaturas }}</h3>
+                        <p class="h3 fw-bold mb-0">{{ total_asignaturas }}</p>
                     </div>
                 </div>
             </div>
@@ -99,11 +100,11 @@
             <div class="card card-stat p-3">
                 <div class="d-flex align-items-center">
                     <div class="bg-danger bg-opacity-10 text-danger p-3 rounded-circle me-3">
-                        <i class="fas fa-user-clock fa-lg"></i>
+                        <i class="fas fa-user-clock fa-lg" aria-hidden="true"></i>
                     </div>
                     <div>
                         <span class="text-muted small text-uppercase fw-bold">Faltas Llevo</span>
-                        <h3 class="fw-bold mb-0 text-danger">{{ total_faltas }}h</h3>
+                        <p id="global-total-faltas" class="h3 fw-bold mb-0 text-danger">{{ total_faltas }}h</p>
                     </div>
                 </div>
             </div>
@@ -113,11 +114,11 @@
             <div class="card card-stat p-3">
                 <div class="d-flex align-items-center">
                     <div class="bg-info bg-opacity-10 text-info p-3 rounded-circle me-3">
-                        <i class="fas fa-hourglass-half fa-lg"></i>
+                        <i class="fas fa-hourglass-half fa-lg" aria-hidden="true"></i>
                     </div>
                     <div>
                         <span class="text-muted small text-uppercase fw-bold">Límite Total</span>
-                        <h3 class="fw-bold mb-0 text-secondary">{{ "%.0f"|format(total_limite) }}h</h3>
+                        <p class="h3 fw-bold mb-0 text-secondary">{{ total_limite|fmt_num }}h</p>
                     </div>
                 </div>
             </div>
@@ -126,16 +127,23 @@
         <div class="col-md-3 col-sm-6">
             <div class="card card-stat p-3">
                 <div class="d-flex align-items-center">
-                    <div class="{% if porcentaje_global > 80 %}bg-danger text-danger{% elif porcentaje_global > 50 %}bg-warning text-warning{% else %}bg-success text-success{% endif %} bg-opacity-10 p-3 rounded-circle me-3">
-                        <i class="fas fa-tachometer-alt fa-lg"></i>
+                    <div id="global-porcentaje-icon" class="{% if porcentaje_global > 80 %}bg-danger text-danger{% elif porcentaje_global > 50 %}bg-warning text-warning{% else %}bg-success text-success{% endif %} bg-opacity-10 p-3 rounded-circle me-3">
+                        <i class="fas fa-tachometer-alt fa-lg" aria-hidden="true"></i>
                     </div>
                     <div>
                         <span class="text-muted small text-uppercase fw-bold">Consumo Global</span>
-                        <h3 class="fw-bold mb-0">{{ porcentaje_global }}%</h3>
+                        <p id="global-porcentaje" class="h3 fw-bold mb-0">{{ porcentaje_global|fmt_num }}%</p>
                     </div>
                 </div>
             </div>
         </div>
+    </div>
+
+    <!-- ALERTA INLINE PARA ERRORES AJAX -->
+    <div id="dashboard-ajax-alert" class="alert alert-danger alert-dismissible d-none shadow-sm rounded-3 mb-4" role="alert">
+        <i class="fas fa-exclamation-triangle me-2" aria-hidden="true"></i>
+        <span id="dashboard-ajax-alert-text"></span>
+        <button type="button" class="btn-close" id="btnCloseAjaxAlert" aria-label="Cerrar aviso"></button>
     </div>
 
     <!-- BLOQUE DE ANUNCIO TOP (DASHBOARD) -->
@@ -147,23 +155,23 @@
         {% set total_faltas_curso = asignaturas_curso | map(attribute='horas_llevo') | sum %}
 
         <div class="table-container mb-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                 <div>
-                    <h4 class="fw-bold mb-0 text-dark">
-                        <i class="fas fa-bookmark text-primary me-2"></i> {{ curso_num }}º Curso / Año
-                    </h4>
-                    <small class="text-muted">{{ asignaturas_curso|length }} asignaturas &bull; {{ total_faltas_curso }} horas de falta acumuladas</small>
+                    <h2 class="h4 fw-bold mb-0 text-dark">
+                        <i class="fas fa-bookmark text-primary me-2" aria-hidden="true"></i> {{ curso_num }}º Curso / Año
+                    </h2>
+                    <small class="text-muted">{{ asignaturas_curso|length }} asignaturas &bull; <span data-curso-faltas="{{ curso_num }}">{{ total_faltas_curso }}</span> horas de falta acumuladas</small>
                 </div>
-                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalNuevaAsignatura" onclick="setModalCurso({{ curso_num }})">
-                    <i class="fas fa-plus me-1"></i> Añadir a {{ curso_num }}º
+                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalNuevaAsignatura" data-set-curso="{{ curso_num }}">
+                    <i class="fas fa-plus me-1" aria-hidden="true"></i> Añadir a {{ curso_num }}º
                 </button>
             </div>
 
             {% if asignaturas_curso|length == 0 %}
                 <div class="text-center py-4 text-muted">
-                    <i class="fas fa-folder-open fa-2x mb-2 text-secondary opacity-50"></i>
+                    <i class="fas fa-folder-open fa-2x mb-2 text-secondary opacity-50" aria-hidden="true"></i>
                     <p class="mb-2">No hay asignaturas registradas para el {{ curso_num }}º curso.</p>
-                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalNuevaAsignatura" onclick="setModalCurso({{ curso_num }})">
+                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalNuevaAsignatura" data-set-curso="{{ curso_num }}">
                         Añadir primera asignatura
                     </button>
                 </div>
@@ -177,7 +185,7 @@
                                 <th scope="col" class="text-center" style="min-width: 130px;">Llevo / Límite</th>
                                 <th scope="col" class="text-center" style="min-width: 120px;">Contador</th>
                                 <th scope="col" class="text-end" style="min-width: 130px;">Margen Libre</th>
-                                <th scope="col" class="text-end" style="width: 70px;"></th>
+                                <th scope="col" class="text-end" style="width: 70px;"><span class="visually-hidden">Acciones</span></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -186,13 +194,13 @@
                                 {% set risk = asig.estado_riesgo %}
                                 {% set color_barra = 'bg-success' if risk == 'safe' else ('bg-warning' if risk == 'warning' else 'bg-danger') %}
 
-                                <tr class="table-custom-row row-risk-{{ risk }}">
+                                <tr class="table-custom-row row-risk-{{ risk }}" data-asig-id="{{ asig.id }}" data-curso="{{ curso_num }}">
                                     <!-- NOMBRE -->
                                     <td>
                                         <div class="d-flex flex-column">
                                             <strong class="text-dark">{{ asig.nombre }}</strong>
                                             <small class="text-muted" style="font-size: 0.78rem;">
-                                                Total horas: <strong>{{ asig.horas_totales }}h</strong> &bull; Límite: <strong>{{ asig.porcentaje_calculo }}%</strong>
+                                                Total horas: <strong>{{ asig.horas_totales }}h</strong> &bull; Límite: <strong>{{ asig.porcentaje_calculo|fmt_num }}%</strong>
                                             </small>
                                         </div>
                                     </td>
@@ -201,45 +209,51 @@
                                     <td>
                                         <div class="d-flex align-items-center">
                                             <div class="progress flex-grow-1">
-                                                <div class="progress-bar {{ color_barra }}" role="progressbar" style="width: {{ pct }}%" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+                                                <div class="progress-bar {{ color_barra }}" role="progressbar" data-role="progress-bar" style="width: {{ pct|fmt_num }}%" aria-label="Progreso de faltas de {{ asig.nombre }}" aria-valuenow="{{ pct|fmt_num }}" aria-valuemin="0" aria-valuemax="100"></div>
                                             </div>
-                                            <span class="ms-2 small fw-semibold {% if risk == 'danger' %}text-danger{% elif risk == 'warning' %}text-warning{% else %}text-muted{% endif %}">
-                                                {{ pct }}%
+                                            <span class="ms-2 small fw-semibold {% if risk == 'danger' %}text-danger{% elif risk == 'warning' %}text-warning-dark{% else %}text-muted{% endif %}" data-role="pct-label">
+                                                {{ pct|fmt_num }}%
                                             </span>
                                         </div>
                                     </td>
 
                                     <!-- HORAS LLEVO / LÍMITE -->
                                     <td class="text-center">
-                                        <span class="fw-bold fs-6">{{ asig.horas_llevo }}</span>
-                                        <span class="text-muted small">/ {{ "%.0f"|format(asig.horas_limite) }}h</span>
+                                        <span class="fw-bold fs-6" data-role="horas-llevo">{{ asig.horas_llevo }}</span>
+                                        <span class="text-muted small">/ {{ asig.horas_limite|fmt_num }}h</span>
                                     </td>
 
                                     <!-- BOTONES + / - -->
                                     <td class="text-center">
                                         <div class="d-flex justify-content-center align-items-center gap-2">
-                                            <a href="{{ url_for('restar', id=asig.id) }}" class="btn btn-outline-secondary btn-action-counter shadow-sm" title="Restar 1 falta (-1h)">
-                                                <i class="fas fa-minus small"></i>
-                                            </a>
-                                            <a href="{{ url_for('sumar', id=asig.id) }}" class="btn btn-primary btn-action-counter shadow-sm" title="Añadir 1 falta (+1h)">
-                                                <i class="fas fa-plus small"></i>
-                                            </a>
+                                            <form method="post" action="{{ url_for('restar', id=asig.id) }}" class="d-inline js-counter-form" data-asig-id="{{ asig.id }}" data-action="restar">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button type="submit" class="btn btn-outline-secondary btn-action-counter shadow-sm js-counter-btn" aria-label="Restar 1 hora de falta a {{ asig.nombre }}" title="Restar 1 falta (-1h)">
+                                                    <i class="fas fa-minus small" aria-hidden="true"></i>
+                                                </button>
+                                            </form>
+                                            <form method="post" action="{{ url_for('sumar', id=asig.id) }}" class="d-inline js-counter-form" data-asig-id="{{ asig.id }}" data-action="sumar">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button type="submit" class="btn btn-primary btn-action-counter shadow-sm js-counter-btn" aria-label="Sumar 1 hora de falta a {{ asig.nombre }}" title="Añadir 1 falta (+1h)">
+                                                    <i class="fas fa-plus small" aria-hidden="true"></i>
+                                                </button>
+                                            </form>
                                         </div>
                                     </td>
 
                                     <!-- MARGEN RESTANTE -->
-                                    <td class="text-end">
+                                    <td class="text-end" data-role="margen-cell">
                                         {% if asig.horas_restantes <= 0 %}
                                             <span class="badge bg-danger text-white rounded-pill px-2 py-1 small">
-                                                <i class="fas fa-exclamation-triangle me-1"></i> Superado
+                                                <i class="fas fa-exclamation-triangle me-1" aria-hidden="true"></i> Superado
                                             </span>
                                         {% elif asig.horas_restantes < 5 %}
                                             <span class="badge bg-warning text-dark rounded-pill px-2 py-1 small fw-bold">
-                                                <i class="fas fa-bell me-1"></i> {{ asig.horas_restantes }}h libres
+                                                <i class="fas fa-bell me-1" aria-hidden="true"></i> {{ asig.horas_restantes|fmt_num }}h libres
                                             </span>
                                         {% else %}
                                             <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-2 py-1 small fw-semibold">
-                                                {{ asig.horas_restantes }}h libres
+                                                {{ asig.horas_restantes|fmt_num }}h libres
                                             </span>
                                         {% endif %}
                                     </td>
@@ -247,22 +261,34 @@
                                     <!-- ACCIONES (EDITAR/ELIMINAR) -->
                                     <td class="text-end">
                                         <div class="dropdown">
-                                            <button class="btn btn-link text-muted p-0" type="button" data-bs-toggle="dropdown">
-                                                <i class="fas fa-ellipsis-v"></i>
+                                            <button class="btn btn-link text-muted p-0" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="Acciones para {{ asig.nombre }}">
+                                                <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
                                             </button>
                                             <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                                                 <li>
-                                                    <button class="dropdown-item small" type="button" onclick="abrirModalEditar({{ asig.id }}, '{{ asig.nombre }}', {{ asig.horas_totales }}, {{ asig.curso }}, {{ asig.porcentaje_calculo }})">
-                                                        <i class="fas fa-pencil-alt text-primary me-2"></i> Editar Módulo
+                                                    <button
+                                                        class="dropdown-item small js-edit-asig-btn"
+                                                        type="button"
+                                                        data-edit-url="{{ url_for('editar_asignatura', id=asig.id) }}"
+                                                        data-asig-id="{{ asig.id }}"
+                                                        data-nombre="{{ asig.nombre }}"
+                                                        data-horas="{{ asig.horas_totales }}"
+                                                        data-curso="{{ asig.curso }}"
+                                                        data-porcentaje="{{ asig.porcentaje_calculo|fmt_num }}"
+                                                    >
+                                                        <i class="fas fa-pencil-alt text-primary me-2" aria-hidden="true"></i> Editar Módulo
                                                     </button>
                                                 </li>
                                                 <li><hr class="dropdown-divider"></li>
                                                 <li>
-                                                    <form method="post" action="{{ url_for('eliminar_asignatura', id=asig.id) }}" onsubmit="return confirm('¿Seguro que deseas eliminar {{ asig.nombre }}?');">
-                                                        <button type="submit" class="dropdown-item small text-danger">
-                                                            <i class="fas fa-trash-alt me-2"></i> Eliminar
-                                                        </button>
-                                                    </form>
+                                                    <button
+                                                        type="button"
+                                                        class="dropdown-item small text-danger js-delete-asig-btn"
+                                                        data-delete-url="{{ url_for('eliminar_asignatura', id=asig.id) }}"
+                                                        data-delete-nombre="{{ asig.nombre }}"
+                                                    >
+                                                        <i class="fas fa-trash-alt me-2" aria-hidden="true"></i> Eliminar
+                                                    </button>
                                                 </li>
                                             </ul>
                                         </div>
@@ -282,23 +308,24 @@
 </div>
 
 <!-- MODAL NUEVA ASIGNATURA -->
-<div class="modal fade" id="modalNuevaAsignatura" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="modalNuevaAsignatura" tabindex="-1" aria-labelledby="modalNuevaAsignaturaLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title fw-bold"><i class="fas fa-plus-circle me-2"></i> Añadir Módulo</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title fw-bold" id="modalNuevaAsignaturaLabel"><i class="fas fa-plus-circle me-2" aria-hidden="true"></i> Añadir Módulo</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <form method="post" action="{{ url_for('nueva_asignatura') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4">
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Nombre del Módulo / Asignatura</label>
-                        <input type="text" name="nombre" class="form-control" placeholder="Ej: Bases de Datos, Programación..." required>
+                        <label for="newNombre" class="form-label fw-semibold">Nombre del Módulo / Asignatura</label>
+                        <input type="text" id="newNombre" name="nombre" class="form-control" maxlength="120" placeholder="Ej: Bases de Datos, Programación..." required>
                     </div>
 
                     <div class="row g-3 mb-3">
                         <div class="col-6">
-                            <label class="form-label fw-semibold">Curso / Año</label>
+                            <label for="modalSelectCurso" class="form-label fw-semibold">Curso / Año</label>
                             <select name="curso" id="modalSelectCurso" class="form-select" required>
                                 {% for n in range(1, estudio.duracion_anos + 1) %}
                                     <option value="{{ n }}">{{ n }}º Curso</option>
@@ -306,18 +333,18 @@
                             </select>
                         </div>
                         <div class="col-6">
-                            <label class="form-label fw-semibold">Horas Totales</label>
-                            <input type="number" name="horas_totales" class="form-control" placeholder="Ej: 160" min="1" required>
+                            <label for="newHorasTotales" class="form-label fw-semibold">Horas Totales</label>
+                            <input type="number" id="newHorasTotales" name="horas_totales" class="form-control" placeholder="Ej: 160" min="1" max="5000" required>
                         </div>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Porcentaje Límite de Faltas (%)</label>
+                        <label for="newPorcentaje" class="form-label fw-semibold">Porcentaje Límite de Faltas (%)</label>
                         <div class="input-group">
-                            <input type="number" step="0.5" min="1" max="100" name="porcentaje_calculo" class="form-control" value="{{ estudio.porcentaje_calculo }}">
+                            <input type="number" id="newPorcentaje" step="0.5" min="1" max="100" name="porcentaje_calculo" class="form-control" value="{{ estudio.porcentaje_calculo|fmt_num }}">
                             <span class="input-group-text">%</span>
                         </div>
-                        <small class="text-muted">Por defecto toma el {{ estudio.porcentaje_calculo }}% configurado en tu plan.</small>
+                        <small class="text-muted">Por defecto toma el {{ estudio.porcentaje_calculo|fmt_num }}% configurado en tu plan.</small>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -330,23 +357,24 @@
 </div>
 
 <!-- MODAL EDITAR ASIGNATURA -->
-<div class="modal fade" id="modalEditarAsignatura" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="modalEditarAsignatura" tabindex="-1" aria-labelledby="modalEditarAsignaturaLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-dark text-white">
-                <h5 class="modal-title fw-bold"><i class="fas fa-edit me-2"></i> Editar Módulo</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title fw-bold" id="modalEditarAsignaturaLabel"><i class="fas fa-edit me-2" aria-hidden="true"></i> Editar Módulo</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <form method="post" id="formEditarAsignatura" action="">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4">
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Nombre del Módulo</label>
-                        <input type="text" name="nombre" id="editNombre" class="form-control" required>
+                        <label for="editNombre" class="form-label fw-semibold">Nombre del Módulo</label>
+                        <input type="text" name="nombre" id="editNombre" class="form-control" maxlength="120" required>
                     </div>
 
                     <div class="row g-3 mb-3">
                         <div class="col-6">
-                            <label class="form-label fw-semibold">Curso / Año</label>
+                            <label for="editCurso" class="form-label fw-semibold">Curso / Año</label>
                             <select name="curso" id="editCurso" class="form-select" required>
                                 {% for n in range(1, estudio.duracion_anos + 1) %}
                                     <option value="{{ n }}">{{ n }}º Curso</option>
@@ -354,13 +382,13 @@
                             </select>
                         </div>
                         <div class="col-6">
-                            <label class="form-label fw-semibold">Horas Totales</label>
-                            <input type="number" name="horas_totales" id="editHorasTotales" class="form-control" min="1" required>
+                            <label for="editHorasTotales" class="form-label fw-semibold">Horas Totales</label>
+                            <input type="number" name="horas_totales" id="editHorasTotales" class="form-control" min="1" max="5000" required>
                         </div>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Porcentaje Límite (%)</label>
+                        <label for="editPorcentaje" class="form-label fw-semibold">Porcentaje Límite (%)</label>
                         <div class="input-group">
                             <input type="number" step="0.5" min="1" max="100" name="porcentaje_calculo" id="editPorcentaje" class="form-control" required>
                             <span class="input-group-text">%</span>
@@ -375,25 +403,387 @@
         </div>
     </div>
 </div>
+
+<!-- MODAL CONFIRMAR ELIMINAR ASIGNATURA -->
+<div class="modal fade" id="modalConfirmarEliminar" tabindex="-1" aria-labelledby="modalConfirmarEliminarLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title fw-bold" id="modalConfirmarEliminarLabel">
+                    <i class="fas fa-trash-alt me-2" aria-hidden="true"></i> Eliminar Módulo
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form method="post" id="formConfirmarEliminar" action="">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body p-4">
+                    <p class="mb-2">
+                        ¿Seguro que deseas eliminar el módulo <strong id="deleteAsigNombre"></strong>?
+                    </p>
+                    <p class="mb-0 small text-muted">
+                        Se perderá el registro de faltas asociado a esta asignatura. Esta acción no se puede deshacer.
+                    </p>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold">Eliminar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-    function setModalCurso(curso) {
-        const select = document.getElementById('modalSelectCurso');
-        if (select) select.value = curso;
-    }
+    (function () {
+        const SCROLL_STORAGE_KEY = 'dashboardScrollY';
+        const asigQueues = new Map();
+        let isNavigating = false;
 
-    function abrirModalEditar(id, nombre, horas, curso, porcentaje) {
-        const form = document.getElementById('formEditarAsignatura');
-        form.action = '/asignaturas/editar/' + id;
-        document.getElementById('editNombre').value = nombre;
-        document.getElementById('editHorasTotales').value = horas;
-        document.getElementById('editCurso').value = curso;
-        document.getElementById('editPorcentaje').value = porcentaje;
+        function formatNum(n) {
+            const num = Number(n);
+            if (!Number.isFinite(num)) return '0';
+            const rounded = Number(num.toFixed(1));
+            return Object.is(rounded, -0) ? '0' : String(rounded);
+        }
 
-        const modal = new bootstrap.Modal(document.getElementById('modalEditarAsignatura'));
-        modal.show();
-    }
+        function getCsrfToken(form) {
+            const meta = document.querySelector('meta[name="csrf-token"]');
+            if (meta) {
+                const content = meta.getAttribute('content');
+                if (content) return content;
+            }
+            if (form && typeof form.querySelector === 'function') {
+                const input = form.querySelector('input[name="csrf_token"]');
+                if (input && input.value) return input.value;
+            }
+            return '';
+        }
+
+        function showAjaxAlert(message) {
+            const alertBox = document.getElementById('dashboard-ajax-alert');
+            const alertText = document.getElementById('dashboard-ajax-alert-text');
+            if (!alertBox) return;
+            const msg = String(message || 'Error al actualizar el contador.');
+            if (alertText) {
+                alertText.textContent = msg;
+            } else {
+                alertBox.textContent = msg;
+            }
+            alertBox.classList.remove('d-none');
+        }
+
+        function hideAjaxAlert() {
+            const alertBox = document.getElementById('dashboard-ajax-alert');
+            if (alertBox) {
+                alertBox.classList.add('d-none');
+            }
+        }
+
+        function saveScrollPosition() {
+            try {
+                sessionStorage.setItem(SCROLL_STORAGE_KEY, String(window.scrollY));
+            } catch (_) {
+                // Ignorar si sessionStorage no está disponible
+            }
+        }
+
+        function restoreScrollPosition() {
+            let savedScroll = null;
+            try {
+                savedScroll = sessionStorage.getItem(SCROLL_STORAGE_KEY);
+                if (savedScroll !== null) {
+                    sessionStorage.removeItem(SCROLL_STORAGE_KEY);
+                }
+            } catch (_) {
+                return;
+            }
+
+            if (savedScroll === null) return;
+
+            const scrollY = Number(savedScroll);
+            if (!Number.isFinite(scrollY) || scrollY < 0) return;
+
+            try {
+                window.scrollTo({ top: scrollY, left: 0, behavior: 'instant' });
+            } catch (_) {
+                window.scrollTo(0, scrollY);
+            }
+        }
+
+        function fallbackSubmit(form) {
+            if (isNavigating) return;
+            isNavigating = true;
+            saveScrollPosition();
+            form.submit();
+        }
+
+        function createMargenBadge(horasRestantes) {
+            const badge = document.createElement('span');
+            if (horasRestantes <= 0) {
+                badge.className = 'badge bg-danger text-white rounded-pill px-2 py-1 small';
+                const icon = document.createElement('i');
+                icon.className = 'fas fa-exclamation-triangle me-1';
+                icon.setAttribute('aria-hidden', 'true');
+                badge.appendChild(icon);
+                badge.appendChild(document.createTextNode(' Superado'));
+            } else if (horasRestantes < 5) {
+                badge.className = 'badge bg-warning text-dark rounded-pill px-2 py-1 small fw-bold';
+                const icon = document.createElement('i');
+                icon.className = 'fas fa-bell me-1';
+                icon.setAttribute('aria-hidden', 'true');
+                badge.appendChild(icon);
+                badge.appendChild(document.createTextNode(' ' + formatNum(horasRestantes) + 'h libres'));
+            } else {
+                badge.className = 'badge bg-success bg-opacity-10 text-success rounded-pill px-2 py-1 small fw-semibold';
+                badge.textContent = formatNum(horasRestantes) + 'h libres';
+            }
+            return badge;
+        }
+
+        function updateDashboardUI(data, fallbackRow) {
+            const asig = data.asignatura;
+            const curso = data.curso;
+            const global = data.global;
+
+            const asigIdNum = Number(asig.id);
+            const row = Number.isFinite(asigIdNum)
+                ? (document.querySelector('tr[data-asig-id="' + asigIdNum + '"]') || fallbackRow)
+                : fallbackRow;
+
+            if (row) {
+                const risk = (asig.estado_riesgo === 'danger' || asig.estado_riesgo === 'warning')
+                    ? asig.estado_riesgo
+                    : 'safe';
+                const pctRaw = Number(asig.porcentaje_consumido);
+                const pct = Math.max(0, Math.min(100, Number.isFinite(pctRaw) ? pctRaw : 0));
+                const horasRestRaw = Number(asig.horas_restantes);
+                const horasRestantes = Number.isFinite(horasRestRaw) ? horasRestRaw : 0;
+
+                row.classList.remove('row-risk-safe', 'row-risk-warning', 'row-risk-danger');
+                row.classList.add('row-risk-' + risk);
+
+                const progressBar = row.querySelector('[data-role="progress-bar"]');
+                if (progressBar) {
+                    const barClass = risk === 'safe'
+                        ? 'bg-success'
+                        : (risk === 'warning' ? 'bg-warning' : 'bg-danger');
+                    const pctStr = formatNum(pct);
+                    progressBar.style.width = pctStr + '%';
+                    progressBar.setAttribute('aria-valuenow', pctStr);
+                    progressBar.classList.remove('bg-success', 'bg-warning', 'bg-danger');
+                    progressBar.classList.add(barClass);
+                }
+
+                const pctLabel = row.querySelector('[data-role="pct-label"]');
+                if (pctLabel) {
+                    const textClass = risk === 'danger'
+                        ? 'text-danger'
+                        : (risk === 'warning' ? 'text-warning-dark' : 'text-muted');
+                    pctLabel.textContent = formatNum(pct) + '%';
+                    pctLabel.classList.remove('text-danger', 'text-warning', 'text-warning-dark', 'text-muted');
+                    pctLabel.classList.add(textClass);
+                }
+
+                const horasLlevoEl = row.querySelector('[data-role="horas-llevo"]');
+                if (horasLlevoEl) {
+                    horasLlevoEl.textContent = String(asig.horas_llevo);
+                }
+
+                const margenCell = row.querySelector('[data-role="margen-cell"]');
+                if (margenCell) {
+                    margenCell.textContent = '';
+                    margenCell.appendChild(createMargenBadge(horasRestantes));
+                }
+            }
+
+            const cursoNum = Number(curso.numero);
+            if (Number.isFinite(cursoNum)) {
+                const cursoFaltasEl = document.querySelector('[data-curso-faltas="' + cursoNum + '"]');
+                if (cursoFaltasEl) {
+                    cursoFaltasEl.textContent = String(curso.total_faltas);
+                }
+            }
+
+            const globalFaltasEl = document.getElementById('global-total-faltas');
+            if (globalFaltasEl) {
+                globalFaltasEl.textContent = String(global.total_faltas) + 'h';
+            }
+
+            const pctGlobalRaw = Number(global.porcentaje_global);
+            const pctGlobal = Number.isFinite(pctGlobalRaw) ? pctGlobalRaw : 0;
+            const globalPctEl = document.getElementById('global-porcentaje');
+            if (globalPctEl) {
+                globalPctEl.textContent = formatNum(pctGlobal) + '%';
+            }
+
+            const globalIconEl = document.getElementById('global-porcentaje-icon');
+            if (globalIconEl) {
+                globalIconEl.classList.remove(
+                    'bg-danger', 'text-danger',
+                    'bg-warning', 'text-warning',
+                    'bg-success', 'text-success'
+                );
+                if (pctGlobal > 80) {
+                    globalIconEl.classList.add('bg-danger', 'text-danger');
+                } else if (pctGlobal > 50) {
+                    globalIconEl.classList.add('bg-warning', 'text-warning');
+                } else {
+                    globalIconEl.classList.add('bg-success', 'text-success');
+                }
+            }
+        }
+
+        async function sendCounterRequest(form) {
+            if (isNavigating) return;
+
+            const actionUrl = form.getAttribute('action') || form.action;
+            let res;
+            try {
+                res = await fetch(actionUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': getCsrfToken(form)
+                    },
+                    credentials: 'same-origin'
+                });
+            } catch (_) {
+                fallbackSubmit(form);
+                return;
+            }
+
+            if (res.status === 401) {
+                isNavigating = true;
+                window.location.reload();
+                return;
+            }
+
+            let data;
+            try {
+                data = await res.json();
+            } catch (_) {
+                fallbackSubmit(form);
+                return;
+            }
+
+            if (res.status === 400 || res.status === 403 || res.status === 404) {
+                const errMsg = (data && (data.error || data.message)) || 'No se pudo completar la acción solicitada.';
+                showAjaxAlert(errMsg);
+                return;
+            }
+
+            if (!res.ok || !data || typeof data !== 'object' || !data.ok || !data.asignatura || !data.curso || !data.global) {
+                fallbackSubmit(form);
+                return;
+            }
+
+            hideAjaxAlert();
+            const row = form.closest('tr[data-asig-id]');
+            updateDashboardUI(data, row);
+        }
+
+        document.addEventListener('click', function (event) {
+            const target = event.target instanceof Element ? event.target : null;
+            if (!target) return;
+
+            const setCursoBtn = target.closest('[data-set-curso]');
+            if (setCursoBtn) {
+                const select = document.getElementById('modalSelectCurso');
+                if (select) {
+                    select.value = setCursoBtn.dataset.setCurso;
+                }
+                return;
+            }
+
+            const editBtn = target.closest('.js-edit-asig-btn');
+            if (editBtn) {
+                const form = document.getElementById('formEditarAsignatura');
+                if (form) {
+                    form.action = editBtn.dataset.editUrl || ('/asignaturas/editar/' + editBtn.dataset.asigId);
+                }
+                const editNombre = document.getElementById('editNombre');
+                const editHoras = document.getElementById('editHorasTotales');
+                const editCurso = document.getElementById('editCurso');
+                const editPorcentaje = document.getElementById('editPorcentaje');
+                if (editNombre) editNombre.value = editBtn.dataset.nombre || '';
+                if (editHoras) editHoras.value = editBtn.dataset.horas || '';
+                if (editCurso) editCurso.value = editBtn.dataset.curso || '';
+                if (editPorcentaje) editPorcentaje.value = editBtn.dataset.porcentaje || '';
+
+                const modalEl = document.getElementById('modalEditarAsignatura');
+                if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+                    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+                return;
+            }
+
+            const deleteBtn = target.closest('.js-delete-asig-btn');
+            if (deleteBtn) {
+                const form = document.getElementById('formConfirmarEliminar');
+                const nameEl = document.getElementById('deleteAsigNombre');
+                if (form) {
+                    form.action = deleteBtn.dataset.deleteUrl || '';
+                }
+                if (nameEl) {
+                    nameEl.textContent = deleteBtn.dataset.deleteNombre || '';
+                }
+                const modalEl = document.getElementById('modalConfirmarEliminar');
+                if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+                    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+            }
+        });
+
+        document.addEventListener('submit', function (event) {
+            const target = event.target;
+            if (!target || !target.classList || !target.classList.contains('js-counter-form')) {
+                return;
+            }
+
+            event.preventDefault();
+            const form = target;
+            const asigId = form.dataset.asigId;
+            if (!asigId) {
+                fallbackSubmit(form);
+                return;
+            }
+
+            const previous = asigQueues.get(asigId) || Promise.resolve();
+            const current = previous
+                .catch(function () {})
+                .then(function () {
+                    return sendCounterRequest(form);
+                });
+
+            asigQueues.set(asigId, current);
+            current.finally(function () {
+                if (asigQueues.get(asigId) === current) {
+                    asigQueues.delete(asigId);
+                }
+            });
+        });
+
+        document.addEventListener('DOMContentLoaded', function () {
+            restoreScrollPosition();
+
+            const btnCloseAlert = document.getElementById('btnCloseAjaxAlert');
+            if (btnCloseAlert) {
+                btnCloseAlert.addEventListener('click', hideAjaxAlert);
+            }
+
+            const postForms = document.querySelectorAll(
+                '#modalNuevaAsignatura form, #formEditarAsignatura, #formConfirmarEliminar'
+            );
+            postForms.forEach(function (form) {
+                form.addEventListener('submit', function (event) {
+                    if (event.defaultPrevented) return;
+                    saveScrollPosition();
+                });
+            });
+        });
+    })();
 </script>
 {% endblock %}

@@ -4,13 +4,6 @@
 
 {% block extra_css %}
 <style>
-    .auth-wrapper {
-        min-height: 75vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
     .auth-card {
         width: 100%;
         max-width: 440px;
@@ -21,34 +14,17 @@
         padding: 35px;
     }
 
-    .btn-google {
-        background-color: #ffffff;
-        color: #374151;
-        border: 1px solid #d1d5db;
-        font-weight: 500;
-        transition: all 0.2s ease;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-        cursor: pointer;
-    }
-
-    .btn-google:hover {
-        background-color: #f9fafb;
-        border-color: #9ca3af;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.08);
-    }
-
-    .btn-google.dimmed {
-        opacity: 0.65;
+    @media (max-width: 575.98px) {
+        .auth-card {
+            padding: 24px 20px;
+        }
     }
 
     .divider {
         display: flex;
         align-items: center;
         text-align: center;
-        color: #9ca3af;
+        color: #6b7280;
         margin: 20px 0;
     }
 
@@ -73,10 +49,39 @@
         box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
     }
 
+    .google-auth-wrapper {
+        position: relative;
+        min-height: 44px;
+        border-radius: 9999px;
+        transition: opacity 0.2s ease;
+    }
+
+    .google-auth-wrapper.is-locked #google-auth-container {
+        opacity: 0.55;
+        pointer-events: none;
+    }
+
+    .google-auth-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        border: 0;
+        border-radius: 9999px;
+        cursor: not-allowed;
+    }
+
+    .google-auth-overlay.d-none {
+        display: none !important;
+    }
+
     #google-auth-container {
         display: flex;
         justify-content: center;
-        margin-top: 10px;
+        max-width: 100%;
+        overflow: hidden;
     }
 </style>
 {% endblock %}
@@ -88,11 +93,11 @@
         <!-- COLUMNA INFORMATIVA / LANDING HERO -->
         <div class="col-lg-6 col-md-10 text-lg-start text-center">
             <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2 rounded-pill fw-semibold mb-3">
-                <i class="fas fa-graduation-cap me-1"></i> Asistencia & Ausencias DAM
+                <i class="fas fa-graduation-cap me-1" aria-hidden="true"></i> Asistencia &amp; Ausencias &bull; FP y Universidad
             </span>
             <h1 class="display-5 fw-bold text-dark mb-3">Control de Faltas</h1>
             <p class="lead text-secondary mb-4 lh-base">
-                <strong>Control de Faltas</strong> es una herramienta diseñada para que los estudiantes de DAM puedan gestionar sus horarios, llevar un registro del porcentaje de ausencias por asignatura y calcular si superan el 25% permitido.
+                <strong>Control de Faltas</strong> es una herramienta diseñada para que los estudiantes de FP, universidad, ciclos formativos (como DAM o DAW) y grados puedan gestionar sus asignaturas, llevar un registro del porcentaje de ausencias y calcular si superan el límite permitido.
             </p>
 
             <div class="row g-3 text-start mb-4">
@@ -100,9 +105,9 @@
                     <div class="p-3 bg-white rounded-3 shadow-sm border border-light h-100">
                         <div class="d-flex align-items-center mb-2">
                             <i class="fas fa-calculator text-primary fs-5 me-2" aria-hidden="true"></i>
-                            <h2 class="h6 fw-bold mb-0 text-dark">Límite del 25%</h2>
+                            <h2 class="h6 fw-bold mb-0 text-dark">Control de Límites</h2>
                         </div>
-                        <p class="small text-muted mb-0">Cálculo automático de horas máximas de falta por módulo lectivo.</p>
+                        <p class="small text-muted mb-0">Cálculo automático de horas máximas de falta por asignatura o módulo lectivo.</p>
                     </div>
                 </div>
                 <div class="col-sm-6">
@@ -118,8 +123,10 @@
 
             <div class="d-flex align-items-center justify-content-lg-start justify-content-center gap-3 text-muted small">
                 <span><i class="fas fa-shield-alt text-success me-1" aria-hidden="true"></i> Conforme a RGPD</span>
-                <span>&bull;</span>
-                <span><i class="fab fa-google text-primary me-1" aria-hidden="true"></i> Google Sign-In</span>
+                {% if google_client_id %}
+                    <span>&bull;</span>
+                    <span><i class="fab fa-google text-primary me-1" aria-hidden="true"></i> Google Sign-In</span>
+                {% endif %}
                 <span>&bull;</span>
                 <span><i class="fas fa-mobile-alt text-info me-1" aria-hidden="true"></i> 100% Móvil</span>
             </div>
@@ -136,48 +143,57 @@
                     <p class="text-muted small">Accede a tu panel para gestionar tus faltas</p>
                 </div>
 
+                <!-- ALERTA INLINE ACCESIBLE -->
+                <div id="loginClientAlert" class="alert alert-danger d-none small py-2 px-3 rounded-3 mb-3" role="alert" aria-live="assertive"></div>
+
                 <!-- CHECKBOX OBLIGATORIO RGPD -->
                 <div class="mb-4 p-3 bg-light rounded-3 border rgpd-box" id="rgpdContainer">
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="aceptoTerminosCheck" onchange="toggleAuthButtons()">
+                        <input class="form-check-input" type="checkbox" id="aceptoTerminosCheck">
                         <label class="form-check-label small" for="aceptoTerminosCheck" style="cursor: pointer;">
-                            He leído y acepto los <a href="{{ url_for('terminos_condiciones') }}" target="_blank" class="text-primary text-decoration-underline fw-semibold">Términos de Uso</a> y la <a href="{{ url_for('politica_privacidad') }}" target="_blank" class="text-primary text-decoration-underline fw-semibold">Política de Privacidad</a>.
+                            He leído y acepto los <a href="{{ url_for('terminos_condiciones') }}" target="_blank" rel="noopener noreferrer" class="text-primary text-decoration-underline fw-semibold">Términos de Uso</a> y la <a href="{{ url_for('politica_privacidad') }}" target="_blank" rel="noopener noreferrer" class="text-primary text-decoration-underline fw-semibold">Política de Privacidad</a>.
                         </label>
                     </div>
                     <small id="rgpdWarning" class="text-danger small mt-1 d-block" style="font-size: 0.75rem;">
-                        * Marca la casilla para habilitar el acceso con Google o contraseña.
+                        * Marca la casilla para habilitar el acceso{% if google_client_id %} con Google o contraseña{% endif %}.
                     </small>
                 </div>
 
-                <!-- BOTÓN GOOGLE OAUTH -->
+                {% if google_client_id %}
+                <!-- BOTÓN OFICIAL GOOGLE IDENTITY SERVICES -->
                 <div class="mb-3">
-                    <button type="button" class="btn btn-google w-100 py-2 rounded-pill shadow-sm dimmed" id="btnGoogleAuth" onclick="handleGoogleLogin()" aria-label="Continuar e iniciar sesión con Google">
-                        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-                            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-                        </svg>
-                        <span id="btnGoogleText">Continuar con Google</span>
-                    </button>
-                    
-                    <!-- Contenedor para botón nativo renderizado por Google -->
-                    <div id="google-auth-container" class="mt-2"></div>
+                    <div id="googleAuthWrapper" class="google-auth-wrapper is-locked position-relative d-flex justify-content-center">
+                        <div id="google-auth-container" class="w-100 d-flex justify-content-center">
+                            <div id="googleLoadingFallback" class="border rounded-pill px-4 py-2 text-muted small d-inline-flex align-items-center justify-content-center" style="min-height: 40px; width: 340px; max-width: 100%;">
+                                <i class="fab fa-google me-2" aria-hidden="true"></i>
+                                <span>Cargando acceso con Google...</span>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            id="googleAuthOverlay"
+                            class="google-auth-overlay"
+                            aria-label="Acepta los Términos y la Política de Privacidad para habilitar el inicio de sesión con Google"
+                        ></button>
+                    </div>
                 </div>
 
                 <div class="divider">
                     <span>o con correo y contraseña</span>
                 </div>
+                {% endif %}
 
                 <!-- FORMULARIO TRADICIONAL -->
-                <form method="post" action="{{ url_for('login') }}" id="loginForm" onsubmit="return validateForm()">
+                <form method="post" action="{{ url_for('login') }}" id="loginForm">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" id="loginNextInput" value="{{ request.args.get('next', '') }}">
                     <input type="hidden" name="acepto_terminos" id="hiddenAceptoTerminos" value="0">
 
                     <div class="mb-3">
                         <label class="form-label small fw-semibold" for="loginEmail">Correo Electrónico</label>
                         <div class="input-group">
                             <span class="input-group-text bg-light border-end-0"><i class="fas fa-envelope text-muted" aria-hidden="true"></i></span>
-                            <input type="email" id="loginEmail" name="email" class="form-control border-start-0" placeholder="tu@email.com" autocomplete="email" required>
+                            <input type="email" id="loginEmail" name="email" class="form-control border-start-0" placeholder="tu@email.com" maxlength="120" autocomplete="email" required>
                         </div>
                     </div>
 
@@ -205,30 +221,151 @@
         </div>
     </div>
 </div>
-
-<form id="googleSimForm" method="post" action="{{ url_for('login_google') }}" style="display: none;">
-    <input type="hidden" name="email" id="simGoogleEmail">
-    <input type="hidden" name="name" id="simGoogleName">
-    <input type="hidden" name="sub" id="simGoogleSub">
-    <input type="hidden" name="acepto_terminos" value="1">
-</form>
 {% endblock %}
 
 {% block extra_js %}
+{% if google_client_id %}
 <!-- Google Identity Services Library -->
-<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script id="googleGsiScript" src="https://accounts.google.com/gsi/client" async defer></script>
+{% endif %}
 <script>
-    let tokenClient = null;
+    const googleClientId = {{ google_client_id | tojson }};
     let googleInitialized = false;
+    let googleInitAttempts = 0;
+
+    function getCsrfToken() {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? (meta.getAttribute('content') || '') : '';
+    }
+
+    function showClientAlert(message) {
+        const alertBox = document.getElementById('loginClientAlert');
+        if (!alertBox) return;
+        alertBox.textContent = message;
+        alertBox.classList.remove('d-none');
+    }
+
+    function hideClientAlert() {
+        const alertBox = document.getElementById('loginClientAlert');
+        if (!alertBox) return;
+        alertBox.textContent = '';
+        alertBox.classList.add('d-none');
+    }
+
+    function requireTermsAcceptance() {
+        const container = document.getElementById('rgpdContainer');
+        const checkbox = document.getElementById('aceptoTerminosCheck');
+        if (container) container.classList.add('highlight');
+        showClientAlert('Debes marcar la casilla para aceptar los Términos de Uso y la Política de Privacidad antes de continuar.');
+        if (checkbox) checkbox.focus();
+    }
+
+    function toggleAuthButtons() {
+        const checkbox = document.getElementById('aceptoTerminosCheck');
+        const isChecked = Boolean(checkbox && checkbox.checked);
+        const hiddenInput = document.getElementById('hiddenAceptoTerminos');
+        const warning = document.getElementById('rgpdWarning');
+        const container = document.getElementById('rgpdContainer');
+        const googleWrapper = document.getElementById('googleAuthWrapper');
+        const googleOverlay = document.getElementById('googleAuthOverlay');
+
+        if (hiddenInput) {
+            hiddenInput.value = isChecked ? '1' : '0';
+        }
+
+        if (googleWrapper) {
+            googleWrapper.classList.toggle('is-locked', !isChecked);
+        }
+        if (googleOverlay) {
+            googleOverlay.classList.toggle('d-none', isChecked);
+        }
+
+        if (isChecked) {
+            if (warning) warning.classList.add('d-none');
+            if (container) container.classList.remove('highlight');
+            hideClientAlert();
+        } else {
+            if (warning) warning.classList.remove('d-none');
+        }
+    }
+
+    function handleGoogleCredentialResponse(response) {
+        const checkbox = document.getElementById('aceptoTerminosCheck');
+        if (!checkbox || !checkbox.checked) {
+            requireTermsAcceptance();
+            return;
+        }
+
+        if (!response || !response.credential) {
+            showClientAlert('No se recibió una credencial válida de Google.');
+            return;
+        }
+
+        hideClientAlert();
+
+        const nextInput = document.getElementById('loginNextInput');
+        const nextInputValue = nextInput ? nextInput.value : '';
+        const csrfToken = getCsrfToken();
+
+        fetch("{{ url_for('login_google') }}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRFToken': csrfToken
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                credential: response.credential,
+                acepto_terminos: true,
+                next: nextInputValue
+            })
+        })
+        .then(async function (res) {
+            let data = null;
+            try {
+                data = await res.json();
+            } catch (_) {
+                data = null;
+            }
+
+            if (!res.ok) {
+                const errMsg = (data && (data.message || data.error)) || 'Error al iniciar sesión con Google.';
+                showClientAlert(errMsg);
+                return;
+            }
+
+            if (data && data.status === 'success' && data.redirect) {
+                window.location.href = data.redirect;
+                return;
+            }
+
+            showClientAlert((data && (data.message || data.error)) || 'Error al iniciar sesión con Google.');
+        })
+        .catch(function () {
+            showClientAlert('Error de conexión al autenticar con Google. Inténtalo de nuevo.');
+        });
+    }
 
     function initGoogleClient() {
-        const googleClientId = "{{ google_client_id }}";
-        if (!googleClientId || typeof google === 'undefined' || !google.accounts) {
+        if (googleInitialized || !googleClientId) {
+            return;
+        }
+
+        if (typeof google === 'undefined' || !google.accounts || !google.accounts.id) {
+            if (googleInitAttempts < 20) {
+                googleInitAttempts += 1;
+                setTimeout(initGoogleClient, 250);
+            } else {
+                const fallback = document.getElementById('googleLoadingFallback');
+                if (fallback) {
+                    fallback.textContent = 'Google Sign-In no disponible en este momento. Usa tu correo y contraseña.';
+                }
+            }
             return;
         }
 
         try {
-            // 1. Inicializar ID Token Client (JWT)
             google.accounts.id.initialize({
                 client_id: googleClientId,
                 callback: handleGoogleCredentialResponse,
@@ -236,169 +373,71 @@
                 cancel_on_tap_outside: true
             });
 
-            // 2. Inicializar OAuth2 Token Client (Popup directo al pulsar botón)
-            if (google.accounts.oauth2) {
-                tokenClient = google.accounts.oauth2.initTokenClient({
-                    client_id: googleClientId,
-                    scope: 'email profile openid',
-                    callback: (tokenResponse) => {
-                        if (tokenResponse && tokenResponse.access_token) {
-                            // Obtener datos del perfil con el access_token
-                            fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                                headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
-                            })
-                            .then(res => res.json())
-                            .then(userInfo => {
-                                handleGoogleUserInfoResponse(userInfo);
-                            })
-                            .catch(err => {
-                                console.error('Error al obtener perfil:', err);
-                                alert('Error al obtener los datos de la cuenta de Google.');
-                            });
-                        }
-                    }
+            const container = document.getElementById('google-auth-container');
+            if (container) {
+                google.accounts.id.renderButton(container, {
+                    theme: 'outline',
+                    size: 'large',
+                    shape: 'pill',
+                    width: 340,
+                    locale: 'es'
                 });
             }
 
             googleInitialized = true;
-        } catch (err) {
-            console.error('Error inicializando Google Client:', err);
+        } catch (_) {
+            showClientAlert('No se pudo inicializar el inicio de sesión con Google.');
         }
     }
 
-    // Inicializar cuando el script de Google esté listo
-    window.addEventListener('load', function() {
-        initGoogleClient();
-        // Reintento en caso de carga asíncrona tardía
-        setTimeout(initGoogleClient, 1000);
-    });
-
-    function toggleAuthButtons() {
+    document.addEventListener('DOMContentLoaded', function () {
         const checkbox = document.getElementById('aceptoTerminosCheck');
-        const isChecked = checkbox.checked;
-        const btnGoogle = document.getElementById('btnGoogleAuth');
-        const warning = document.getElementById('rgpdWarning');
-        const container = document.getElementById('rgpdContainer');
+        const loginForm = document.getElementById('loginForm');
+        const googleOverlay = document.getElementById('googleAuthOverlay');
+        const gsiScript = document.getElementById('googleGsiScript');
 
-        document.getElementById('hiddenAceptoTerminos').value = isChecked ? '1' : '0';
-
-        if (isChecked) {
-            btnGoogle.classList.remove('dimmed');
-            warning.style.display = 'none';
-            container.classList.remove('highlight');
-        } else {
-            btnGoogle.classList.add('dimmed');
-            warning.style.display = 'block';
-        }
-    }
-
-    function highlightTermsCheckbox() {
-        const container = document.getElementById('rgpdContainer');
-        const checkbox = document.getElementById('aceptoTerminosCheck');
-        container.classList.add('highlight');
-        checkbox.focus();
-        alert('Debes marcar la casilla para aceptar los Términos y la Política de Privacidad antes de continuar.');
-    }
-
-    function validateForm() {
-        const checkbox = document.getElementById('aceptoTerminosCheck');
-        if (!checkbox.checked) {
-            highlightTermsCheckbox();
-            return false;
-        }
-        return true;
-    }
-
-    function handleGoogleLogin() {
-        const checkbox = document.getElementById('aceptoTerminosCheck');
-        if (!checkbox.checked) {
-            highlightTermsCheckbox();
-            return;
+        if (checkbox) {
+            checkbox.addEventListener('change', toggleAuthButtons);
         }
 
-        const googleClientId = "{{ google_client_id }}";
-
-        // Si el cliente de Google está inicializado
-        if (!googleInitialized && typeof google !== 'undefined') {
-            initGoogleClient();
+        if (googleOverlay) {
+            googleOverlay.addEventListener('click', function () {
+                requireTermsAcceptance();
+            });
         }
 
-        if (tokenClient) {
-            // Abre el popup de inicio de sesión de Google directamente
-            tokenClient.requestAccessToken({ prompt: 'select_account' });
-        } else if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
-            // Alternativa: One Tap o prompt
-            google.accounts.id.prompt((notification) => {
-                if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-                    console.log('OneTap no mostrado, usando flujo alternativo...');
-                    showManualGooglePrompt();
+        if (loginForm) {
+            loginForm.addEventListener('submit', function (event) {
+                if (!checkbox || !checkbox.checked) {
+                    event.preventDefault();
+                    requireTermsAcceptance();
+                    return;
+                }
+                const hiddenInput = document.getElementById('hiddenAceptoTerminos');
+                if (hiddenInput) {
+                    hiddenInput.value = '1';
                 }
             });
-        } else {
-            showManualGooglePrompt();
         }
-    }
 
-    function showManualGooglePrompt() {
-        const emailPrompt = prompt('Introduce tu cuenta de Google:', 'usuario.google@gmail.com');
-        if (emailPrompt) {
-            const nombrePrompt = prompt('Nombre completo:', 'Usuario Google');
-            document.getElementById('simGoogleEmail').value = emailPrompt;
-            document.getElementById('simGoogleName').value = nombrePrompt || 'Usuario Google';
-            document.getElementById('simGoogleSub').value = 'gid_' + btoa(emailPrompt).substring(0, 12);
-            document.getElementById('googleSimForm').submit();
+        toggleAuthButtons();
+
+        if (googleClientId) {
+            if (gsiScript) {
+                gsiScript.addEventListener('load', initGoogleClient);
+                gsiScript.addEventListener('error', function () {
+                    const fallback = document.getElementById('googleLoadingFallback');
+                    if (fallback) {
+                        fallback.textContent = 'No se pudo cargar Google Sign-In. Usa tu correo y contraseña.';
+                    }
+                });
+            }
+            initGoogleClient();
         }
-    }
+    });
 
-    function handleGoogleCredentialResponse(response) {
-        // Enviar JWT ID Token al backend
-        fetch("{{ url_for('login_google') }}", {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                credential: response.credential,
-                acepto_terminos: true
-            })
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data.status === 'success' && data.redirect) {
-                window.location.href = data.redirect;
-            } else {
-                alert(data.message || 'Error al iniciar sesión con Google.');
-            }
-        })
-        .catch(err => {
-            console.error('Error Google Auth:', err);
-            alert('Error de conexión al autenticar con Google.');
-        });
-    }
-
-    function handleGoogleUserInfoResponse(userInfo) {
-        // Enviar datos del perfil al backend
-        fetch("{{ url_for('login_google') }}", {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                email: userInfo.email,
-                name: userInfo.name,
-                sub: userInfo.sub,
-                picture: userInfo.picture,
-                acepto_terminos: true
-            })
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data.status === 'success' && data.redirect) {
-                window.location.href = data.redirect;
-            } else {
-                alert(data.message || 'Error al iniciar sesión con Google.');
-            }
-        })
-        .catch(err => {
-            console.error('Error Google Auth:', err);
-            alert('Error de conexión al autenticar con Google.');
-        });
-    }
+    window.addEventListener('load', function () {
+        initGoogleClient();
+    });
 </script>
 {% endblock %}

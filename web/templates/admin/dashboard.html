@@ -23,18 +23,18 @@
         <div>
             <div class="d-flex align-items-center gap-2 mb-2">
                 <span class="badge bg-warning text-dark px-3 py-1 rounded-pill fw-bold">
-                    <i class="fas fa-crown me-1"></i> PANEL ADMINISTRADOR
+                    <i class="fas fa-crown me-1" aria-hidden="true"></i> PANEL ADMINISTRADOR
                 </span>
                 <span class="badge bg-secondary px-3 py-1 rounded-pill">
                     Modo Supervisión
                 </span>
             </div>
-            <h2 class="fw-bold mb-1 text-white">Centro de Control de Usuarios y Estudios</h2>
+            <h1 class="h2 fw-bold mb-1 text-white">Centro de Control de Usuarios y Estudios</h1>
             <p class="text-light opacity-75 mb-0 small">Supervisa usuarios registrados, sus planes de estudio y el estado global de asistencia.</p>
         </div>
         <div>
             <a href="{{ url_for('dashboard', view='user') }}" class="btn btn-outline-info rounded-pill px-4">
-                <i class="fas fa-eye me-1"></i> Vista de Alumno
+                <i class="fas fa-eye me-1" aria-hidden="true"></i> Vista de Alumno
             </a>
         </div>
     </div>
@@ -45,11 +45,11 @@
             <div class="card card-stat p-3 border-start border-4 border-primary">
                 <div class="d-flex align-items-center">
                     <div class="bg-primary bg-opacity-10 text-primary p-3 rounded-circle me-3">
-                        <i class="fas fa-users fa-lg"></i>
+                        <i class="fas fa-users fa-lg" aria-hidden="true"></i>
                     </div>
                     <div>
                         <span class="text-muted small text-uppercase fw-bold">Usuarios Totales</span>
-                        <h3 class="fw-bold mb-0">{{ total_usuarios }}</h3>
+                        <p class="h3 fw-bold mb-0">{{ total_usuarios }}</p>
                     </div>
                 </div>
             </div>
@@ -59,11 +59,11 @@
             <div class="card card-stat p-3 border-start border-4 border-success">
                 <div class="d-flex align-items-center">
                     <div class="bg-success bg-opacity-10 text-success p-3 rounded-circle me-3">
-                        <i class="fas fa-graduation-cap fa-lg"></i>
+                        <i class="fas fa-graduation-cap fa-lg" aria-hidden="true"></i>
                     </div>
                     <div>
                         <span class="text-muted small text-uppercase fw-bold">Planes de Estudio</span>
-                        <h3 class="fw-bold mb-0">{{ total_estudios }}</h3>
+                        <p class="h3 fw-bold mb-0">{{ total_estudios }}</p>
                     </div>
                 </div>
             </div>
@@ -73,11 +73,11 @@
             <div class="card card-stat p-3 border-start border-4 border-info">
                 <div class="d-flex align-items-center">
                     <div class="bg-info bg-opacity-10 text-info p-3 rounded-circle me-3">
-                        <i class="fas fa-layer-group fa-lg"></i>
+                        <i class="fas fa-layer-group fa-lg" aria-hidden="true"></i>
                     </div>
                     <div>
                         <span class="text-muted small text-uppercase fw-bold">Total Asignaturas</span>
-                        <h3 class="fw-bold mb-0">{{ total_asignaturas }}</h3>
+                        <p class="h3 fw-bold mb-0">{{ total_asignaturas }}</p>
                     </div>
                 </div>
             </div>
@@ -87,11 +87,11 @@
             <div class="card card-stat p-3 border-start border-4 border-danger">
                 <div class="d-flex align-items-center">
                     <div class="bg-danger bg-opacity-10 text-danger p-3 rounded-circle me-3">
-                        <i class="fas fa-clock fa-lg"></i>
+                        <i class="fas fa-clock fa-lg" aria-hidden="true"></i>
                     </div>
                     <div>
                         <span class="text-muted small text-uppercase fw-bold">Faltas Registradas</span>
-                        <h3 class="fw-bold mb-0">{{ total_faltas_registradas }}h</h3>
+                        <p class="h3 fw-bold mb-0">{{ total_faltas_registradas }}h</p>
                     </div>
                 </div>
             </div>
@@ -100,11 +100,11 @@
 
     <!-- TABLA DE USUARIOS Y GESTIÓN -->
     <div class="table-container">
-        <div class="d-flex justify-content-between align-items-center mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
             <div>
-                <h5 class="fw-bold mb-0 text-dark">
-                    <i class="fas fa-user-cog text-primary me-2"></i> Gestión de Usuarios
-                </h5>
+                <h2 class="h5 fw-bold mb-0 text-dark">
+                    <i class="fas fa-user-cog text-primary me-2" aria-hidden="true"></i> Gestión de Usuarios
+                </h2>
                 <small class="text-muted">Lista completa de cuentas registradas en el sistema</small>
             </div>
         </div>
@@ -113,13 +113,13 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th>ID</th>
-                        <th>Nombre & Email</th>
-                        <th>Rol</th>
-                        <th>Plan de Estudio</th>
-                        <th>Asignaturas</th>
-                        <th>Fecha Registro</th>
-                        <th class="text-end">Acciones</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Nombre &amp; Email</th>
+                        <th scope="col">Rol</th>
+                        <th scope="col">Plan de Estudio</th>
+                        <th scope="col">Asignaturas</th>
+                        <th scope="col">Fecha Registro</th>
+                        <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -143,7 +143,7 @@
                             <td>
                                 {% if active_study %}
                                     <span class="fw-semibold text-primary">{{ active_study.nombre }}</span>
-                                    <div class="small text-muted">{{ active_study.duracion_anos }} años &bull; {{ active_study.porcentaje_calculo }}% límite</div>
+                                    <div class="small text-muted">{{ active_study.duracion_anos }} años &bull; {{ active_study.porcentaje_calculo | fmt_num }}% límite</div>
                                 {% else %}
                                     <span class="badge bg-light text-muted border">Sin configurar</span>
                                 {% endif %}
@@ -161,21 +161,27 @@
                                 <small class="text-muted">{{ u.creado_en.strftime('%d/%m/%Y') }}</small>
                             </td>
                             <td class="text-end">
-                                <div class="btn-group">
-                                    <a href="{{ url_for('admin_user_detail', user_id=u.id) }}" class="btn btn-outline-primary btn-sm rounded-pill px-3 me-2" title="Inspeccionar lo que estudia">
-                                        <i class="fas fa-eye me-1"></i> Ver Plan
+                                <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
+                                    <a href="{{ url_for('admin_user_detail', user_id=u.id) }}" class="btn btn-outline-primary btn-sm rounded-pill px-3" title="Inspeccionar lo que estudia">
+                                        <i class="fas fa-eye me-1" aria-hidden="true"></i> Ver Plan
                                     </a>
                                     {% if u.id != current_user.id %}
                                         <form method="post" action="{{ url_for('admin_toggle_rol', user_id=u.id) }}" class="d-inline">
-                                            <button type="submit" class="btn btn-outline-warning btn-sm rounded-pill px-2 me-1" title="Cambiar rol">
-                                                <i class="fas fa-user-shield"></i>
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <button type="submit" class="btn btn-outline-warning btn-sm rounded-pill px-2" title="Cambiar rol" aria-label="Cambiar rol de {{ u.nombre }}">
+                                                <i class="fas fa-user-shield" aria-hidden="true"></i>
                                             </button>
                                         </form>
-                                        <form method="post" action="{{ url_for('admin_eliminar_usuario', user_id=u.id) }}" class="d-inline" onsubmit="return confirm('¿Eliminar al usuario {{ u.email }}? Se borrarán sus datos.');">
-                                            <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-2" title="Eliminar">
-                                                <i class="fas fa-trash-alt"></i>
-                                            </button>
-                                        </form>
+                                        <button
+                                            type="button"
+                                            class="btn btn-outline-danger btn-sm rounded-pill px-2 js-delete-user-btn"
+                                            data-delete-url="{{ url_for('admin_eliminar_usuario', user_id=u.id) }}"
+                                            data-delete-email="{{ u.email }}"
+                                            title="Eliminar usuario"
+                                            aria-label="Eliminar usuario {{ u.email }}"
+                                        >
+                                            <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                        </button>
                                     {% endif %}
                                 </div>
                             </td>
@@ -187,4 +193,64 @@
     </div>
 
 </div>
+
+<!-- MODAL CONFIRMAR ELIMINACIÓN DE USUARIO -->
+<div class="modal fade" id="modalConfirmarEliminarUsuario" tabindex="-1" aria-labelledby="modalConfirmarEliminarUsuarioLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-danger text-white">
+                <h2 class="h5 modal-title fw-bold" id="modalConfirmarEliminarUsuarioLabel">
+                    <i class="fas fa-exclamation-triangle me-2" aria-hidden="true"></i> Confirmar Eliminación
+                </h2>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form id="formConfirmarEliminarUsuario" method="post" action="">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body p-4">
+                    <p class="mb-2">
+                        ¿Seguro que deseas eliminar la cuenta de <strong id="deleteUserEmail"></strong>?
+                    </p>
+                    <p class="text-muted small mb-0">
+                        Se borrarán de forma permanente todos sus planes de estudio y asignaturas. Esta acción no se puede deshacer.
+                    </p>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold">
+                        <i class="fas fa-trash-alt me-1" aria-hidden="true"></i> Eliminar Usuario
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const modalEl = document.getElementById('modalConfirmarEliminarUsuario');
+        const formEl = document.getElementById('formConfirmarEliminarUsuario');
+        const emailEl = document.getElementById('deleteUserEmail');
+        if (!modalEl || !formEl || !emailEl) return;
+
+        document.addEventListener('click', function (event) {
+            const target = event.target instanceof Element ? event.target : null;
+            const btn = target ? target.closest('.js-delete-user-btn') : null;
+            if (!btn) return;
+
+            const deleteUrl = btn.dataset.deleteUrl || '';
+            const deleteEmail = btn.dataset.deleteEmail || '';
+            if (!deleteUrl) return;
+
+            formEl.action = deleteUrl;
+            emailEl.textContent = deleteEmail;
+
+            if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                modal.show();
+            }
+        });
+    });
+</script>
 {% endblock %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% from "components/ad_unit.html" import render_ad %}
+{% from "components/ad_unit.html" import render_ad with context %}
 
-{% block title %}Control de Faltas - Gestión de Asistencia para DAM{% endblock %}
+{% block title %}Control de Faltas - Gestión de Asistencia para FP, Universidad y Grados{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -48,13 +48,13 @@
         <div class="row align-items-center g-5">
             <div class="col-lg-6">
                 <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2 rounded-pill fw-semibold mb-3 d-inline-block">
-                    <i class="fas fa-graduation-cap me-1" aria-hidden="true"></i> Plataforma para Estudiantes de DAM y FP
+                    <i class="fas fa-graduation-cap me-1" aria-hidden="true"></i> Plataforma para Estudiantes de FP, Universidad y Grados
                 </span>
                 
                 <h1 class="display-4 fw-bold text-dark mb-3">Control de Faltas</h1>
                 
                 <p class="lead text-secondary mb-4 lh-base" style="font-size: 1.2rem;">
-                    <strong>Control de Faltas</strong> es una herramienta diseñada para que los estudiantes de DAM puedan gestionar sus horarios, llevar un registro del porcentaje de ausencias por asignatura y calcular si superan el 25% permitido.
+                    <strong>Control de Faltas</strong> es una herramienta diseñada para que los estudiantes de FP, universidad, ciclos formativos (como DAM o DAW) y grados puedan gestionar sus asignaturas, llevar un registro del porcentaje de ausencias y calcular si superan el límite permitido.
                 </p>
 
                 <div class="d-flex flex-column flex-sm-row gap-3 justify-content-center justify-content-lg-start mb-4">
@@ -89,10 +89,10 @@
                     <div class="mb-3">
                         <div class="d-flex justify-content-between small mb-1">
                             <span class="text-secondary fw-semibold">Porcentaje consumido:</span>
-                            <span class="fw-bold text-primary">37.5% (Límite: 25%)</span>
+                            <span class="fw-bold text-primary">37.5% del límite consumido (Máx: 25%)</span>
                         </div>
                         <div class="progress" style="height: 10px;">
-                            <div class="progress-bar bg-primary" role="progressbar" style="width: 37.5%" aria-valuenow="37.5" aria-valuemin="0" aria-valuemax="100"></div>
+                            <div class="progress-bar bg-primary" role="progressbar" style="width: 37.5%" aria-valuenow="37.5" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso de faltas de ejemplo"></div>
                         </div>
                     </div>
 
@@ -144,9 +144,9 @@
                     <div class="bg-primary bg-opacity-10 text-primary d-inline-flex p-3 rounded-circle mb-3">
                         <i class="fas fa-calculator fa-2x" aria-hidden="true"></i>
                     </div>
-                    <h3 class="h5 fw-bold text-dark mb-2">Cálculo Automático del 25%</h3>
+                    <h3 class="h5 fw-bold text-dark mb-2">Cálculo Automático del Límite</h3>
                     <p class="text-secondary small mb-0 lh-base">
-                        Introduce las horas totales de cada asignatura y el sistema calculará automáticamente las horas límite de faltas permitidas sin riesgo de perder la evaluación continua.
+                        Introduce las horas totales de cada asignatura y el porcentaje aplicable (25%, 20% o el de tu centro) para calcular automáticamente las horas límite de faltas permitidas sin riesgo de perder la evaluación continua.
                     </p>
                 </div>
             </div>
@@ -158,7 +158,7 @@
                     </div>
                     <h3 class="h5 fw-bold text-dark mb-2">Semáforo de Riesgo en Vivo</h3>
                     <p class="text-secondary small mb-0 lh-base">
-                        Alertas visuales inteligentes (Verde, Amarillo y Rojo) que te avisan con antelación cuando te acercas al umbral crítico de ausencias en cualquier módulo.
+                        Alertas visuales inteligentes (Verde, Amarillo y Rojo) que te avisan con antelación cuando te acercas al umbral crítico de ausencias en cualquier módulo o asignatura.
                     </p>
                 </div>
             </div>
@@ -180,7 +180,7 @@
     <!-- BANNER DE LLAMADA A LA ACCIÓN INFERIOR -->
     <section class="mb-5 p-4 p-md-5 rounded-4 text-white text-center shadow-sm" style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);">
         <h2 class="fw-bold mb-2">Empieza a gestionar tus faltas de clase hoy</h2>
-        <p class="text-light opacity-75 mb-4">Configura tus asignaturas de DAM en menos de 1 minuto y mantén siempre el control.</p>
+        <p class="text-light opacity-75 mb-4">Configura tus asignaturas de FP, universidad o grado en menos de 1 minuto y mantén siempre el control.</p>
         <div class="d-flex flex-column flex-sm-row justify-content-center gap-3">
             <a href="{{ url_for('login') }}" class="btn btn-light btn-cta rounded-pill shadow" aria-label="Acceder ahora a la plataforma">
                 <i class="fas fa-sign-in-alt text-primary me-2" aria-hidden="true"></i> Entrar a la Aplicación

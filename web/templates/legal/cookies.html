@@ -12,24 +12,24 @@
         </div>
 
         <div class="legal-content lh-lg text-secondary">
-            <h4 class="fw-bold text-dark mt-4">1. ¿Qué son las Cookies?</h4>
+            <h2 class="h4 fw-bold text-dark mt-4">1. ¿Qué son las Cookies?</h2>
             <p>
                 Una cookie es un pequeño fichero de texto que un sitio web almacena en el navegador del usuario al acceder al mismo. Permite al servidor recordar información sobre su visita, como su sesión activa o sus preferencias de navegación, facilitando su próximo acceso y haciendo que la aplicación resulte más útil y personalizada.
             </p>
 
-            <h4 class="fw-bold text-dark mt-4">2. Cookies Utilizadas en esta Aplicación</h4>
+            <h2 class="h4 fw-bold text-dark mt-4">2. Cookies Utilizadas en esta Aplicación</h2>
             <p>
-                Nuestra aplicación utiliza exclusivamente <strong>cookies técnicas y estrictamente necesarias</strong> para el correcto funcionamiento del sistema y la autenticación segura:
+                Nuestra aplicación utiliza <strong>cookies técnicas y estrictamente necesarias</strong> para el correcto funcionamiento del sistema y la autenticación segura, y únicamente carga cookies publicitarias de terceros (Google AdSense) si el usuario otorga su consentimiento expreso:
             </p>
 
             <div class="table-responsive my-3">
                 <table class="table table-bordered align-middle">
                     <thead class="table-light">
                         <tr>
-                            <th>Nombre de la Cookie</th>
-                            <th>Tipo / Origen</th>
-                            <th>Finalidad</th>
-                            <th>Duración</th>
+                            <th scope="col">Nombre de la Cookie</th>
+                            <th scope="col">Tipo / Origen</th>
+                            <th scope="col">Finalidad</th>
+                            <th scope="col">Duración</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -42,36 +42,43 @@
                         <tr>
                             <td><code>g_state</code> / <code>G_ENABLED_IDPS</code></td>
                             <td>Terceros (Google LLC)</td>
-                            <td>Gestiona el estado del componente de inicio de sesión con Google Identity Services (Google OAuth).</td>
+                            <td>Gestiona el estado del componente de inicio de sesión con Google Identity Services (Google OAuth), cuando está habilitado.</td>
                             <td>Persistente / Sesión</td>
                         </tr>
                         <tr>
                             <td><code>__gads</code> / <code>__gpi</code></td>
                             <td>Terceros (Google AdSense)</td>
-                            <td>Gestión de espacios publicitarios, medición de impresiones y prevención de fraude publicitario.</td>
+                            <td>Gestión de espacios publicitarios, medición de impresiones y prevención de fraude publicitario. Solo se cargan si seleccionas "Aceptar todas".</td>
                             <td>13 meses</td>
                         </tr>
                         <tr>
                             <td><code>cookies_consent</code> (LocalStorage)</td>
                             <td>Propia / Preferencia</td>
-                            <td>Almacena el consentimiento del usuario tras interactuar con el banner inicial de cookies.</td>
-                            <td>Persistente (1 año)</td>
+                            <td>Almacena la elección del usuario ("Aceptar todas" o "Solo técnicas") tras interactuar con el banner de cookies o con "Configurar cookies".</td>
+                            <td>Persistente (365 días / 1 año)</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
 
             <div class="alert alert-info border-0 rounded-3 p-3 text-dark">
-                <i class="fas fa-bullhorn me-2 text-primary"></i> <strong>Publicidad con Google AdSense:</strong>
-                Esta plataforma puede mostrar anuncios provistos por Google AdSense para el mantenimiento del servicio. Google utiliza cookies para publicar anuncios basados en las visitas previas del usuario a este u otros sitios web. Los usuarios pueden inhabilitar la publicidad personalizada a través de la <a href="https://www.google.com/settings/ads" target="_blank" class="text-primary text-decoration-underline fw-semibold">Configuración de Anuncios de Google</a>.
+                <i class="fas fa-bullhorn me-2 text-primary" aria-hidden="true"></i> <strong>Publicidad con Google AdSense:</strong>
+                Esta plataforma solo carga el script de Google AdSense y muestra anuncios si el usuario elige <strong>"Aceptar todas"</strong> en el banner de cookies (o desde el enlace <strong>"Configurar cookies"</strong> del pie de página). Si eliges <strong>"Solo técnicas"</strong>, únicamente se mantienen las cookies técnicas y de sesión y no se carga AdSense. Cuando está activo, Google utiliza cookies para publicar anuncios basados en las visitas previas del usuario a este u otros sitios web. Puedes gestionar la publicidad personalizada desde la <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener noreferrer" class="text-primary text-decoration-underline fw-semibold">Configuración de Anuncios de Google</a>.
             </div>
 
-            <h4 class="fw-bold text-dark mt-4">3. Consentimiento y Banner de Cookies</h4>
+            <h2 class="h4 fw-bold text-dark mt-4">3. Consentimiento y Banner de Cookies</h2>
             <p>
-                Al acceder por primera vez a la aplicación, se muestra un banner informativo sobre el uso de cookies técnicas y de sesión. El usuario puede pulsar en "Aceptar todas" o "Solo técnicas" para registrar su preferencia en el almacenamiento local del navegador y ocultar el aviso.
+                Al acceder por primera vez a la aplicación, se muestra un banner de preferencias de cookies antes de cargar ningún servicio publicitario:
+            </p>
+            <ul>
+                <li><strong>"Aceptar todas":</strong> autoriza la carga del script de Google AdSense y los bloques publicitarios además de las cookies técnicas imprescindibles.</li>
+                <li><strong>"Solo técnicas":</strong> rechaza la carga de Google AdSense y mantiene exclusivamente las cookies técnicas y de sesión necesarias para la autenticación y funcionamiento básico de la web.</li>
+            </ul>
+            <p>
+                Tu elección queda guardada durante 1 año (365 días) en el almacenamiento local del navegador (<code>cookies_consent</code>) y puedes modificarla o revocarla en cualquier momento pulsando el enlace <strong>"Configurar cookies"</strong> situado en el pie de página.
             </p>
 
-            <h4 class="fw-bold text-dark mt-4">4. Cómo Desactivar o Eliminar Cookies en tu Navegador</h4>
+            <h2 class="h4 fw-bold text-dark mt-4">4. Cómo Desactivar o Eliminar Cookies en tu Navegador</h2>
             <p>
                 Puedes permitir, bloquear o eliminar las cookies instaladas en tu equipo mediante la configuración de las opciones de tu navegador web:
             </p>
